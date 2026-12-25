@@ -1,0 +1,468 @@
+<!doctype html>
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜沉钟港失铃关栈，制作八幅 AI 概念场景和独立点选式探索推演。仅供设计评审。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜核对船钟与手铃的独立性，补入归港后的手铃标记、退潮事件与小屏布局。 -->
+<html lang="zh-CN">
+<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>失铃关栈 · 探索迷雾禁区</title>
+<style>
+:root{--ink:#0a1b20;--paper:#fff2d0;--brass:#f1c782;--foam:#8fd9c7;--fog:#b4c9c7;--line:#9fc6c32c;--serif:"Source Han Serif SC","Songti SC",SimSun,serif}
+*{box-sizing:border-box}
+body{color:var(--paper);margin:0;background:radial-gradient(ellipse at 18% 10%,#153e40,transparent 64%),linear-gradient(120deg,#091f26,#07171b 77%);font:15px/1.7 "Microsoft YaHei UI","PingFang SC",sans-serif;min-height:100svh}
+button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:none;padding:0;text-align:left;touch-action:manipulation}
+button:hover{color:#ffdc91}
+button:disabled{cursor:default;color:#73928c;opacity:.72}
+button:focus-visible{outline:3px solid var(--foam);outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--serif);line-height:1.3}
+b{font-weight:600}
+small{font-size:13px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;vertical-align:middle}
+.wrap{margin:0 auto;width:min(1450px,94vw)}
+header,.flex,.split,.controls,.topline,.stat,.cta,.choice,.goal,.event,.way,.current{display:flex;align-items:center;gap:10px}
+header,.split,.topline,.cta{justify-content:space-between}
+header{height:80px;border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(22px,2vw,30px);letter-spacing:.09em}
+header .brand>svg{width:40px;height:40px;color:var(--brass)}
+.brand small{margin-left:6px;color:var(--foam);border-left:1px solid var(--line);padding-left:17px;letter-spacing:.08em}
+.controls{gap:23px;color:#d2e1d9;font-size:14px}
+.controls button,.link{display:flex;align-items:center;gap:6px}
+.controls svg{width:17px}
+.stat{gap:7px;color:#ffc4aa;font:600 16px Georgia}
+.stat svg{width:17px;fill:#e58566;stroke:#ffc292}
+.stat span{color:var(--fog);font-size:12px}
+.topline{min-height:67px}
+.current{color:var(--fog);letter-spacing:.06em;font-size:14px}
+.current b{color:var(--paper)}
+.current svg{width:16px;color:var(--brass)}
+.stops{display:flex;gap:8px;align-items:center;color:var(--fog);font-size:13px}
+.stops i{display:inline-block;height:6px;width:19px;border-radius:6px;background:#3d5357}
+.stops i.lit{background:var(--brass);box-shadow:0 0 8px #ffcb7d55}
+.stops span{margin-right:7px}
+.layout{display:grid;grid-template-columns:minmax(0,2.07fr) minmax(315px,1fr);gap:clamp(26px,3vw,54px)}
+.scene{width:100%;aspect-ratio:1.60;position:relative;isolation:isolate;background:#092427;box-shadow:0 0 0 1px #ba9b66,0 0 0 5px #06161ca3,0 0 0 6px #c19b5445,0 17px 40px #0004;container-type:inline-size}
+.picture,.locs,.veil{position:absolute;inset:0;overflow:hidden}
+.picture img{position:absolute;width:201%;height:201%;object-fit:fill;pointer-events:none;user-select:none}
+.veil{pointer-events:none;background:linear-gradient(180deg,#00192052,transparent 19%,transparent 78%,#03171e96),radial-gradient(ellipse at center,transparent 62%,#09181d3d 100%)}
+.sceneTag,.labels{position:absolute;top:14px;background:#061b21e0;padding:5px 12px;letter-spacing:.06em;border:1px solid #dcc08c75;border-radius:3px;font-size:13px}
+.sceneTag{color:#ffe1a8;left:14px}
+.labels{right:14px;display:flex;gap:6px;align-items:center}
+.labels svg{width:16px}
+.pin{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);white-space:nowrap;display:flex;align-items:center;flex-direction:column;color:#fff4da;min-width:40px;min-height:38px;justify-content:center;gap:6px;font-size:clamp(12px,1.65cqw,16px)}
+.pin i{width:clamp(13px,1.9cqw,21px);height:clamp(13px,1.9cqw,21px);background:#0e2224;display:grid;place-items:center;rotate:45deg;border:1.6px solid #ffdd94;box-shadow:0 0 0 2px #03191ec2,0 0 11px #ffdf8c96}
+.pin i:after{content:'';background:#ffd687;width:47%;height:47%}
+.pin span{padding:2px 10px;border-radius:3px;background:#081a20ee;box-shadow:0 2px 6px #06191ec2;border:1px solid #ffe1a299}
+.pin.aux i{border-color:#97edda;box-shadow:0 0 0 2px #092529,0 0 11px #abffe88a}
+.pin.aux i:after{background:#96f0de}
+.pin.aux span{color:#c2f8e9;border-color:#97edda99}
+.pin:hover span,.pin:focus-visible span{background:#ffe0a1;color:#1a2c2e;border-color:#ffffc4}
+.pin:hover i{box-shadow:0 0 0 3px #061d21d9,0 0 18px #ffe19b}
+.hideNames .pin:not(:hover,:focus-visible) span{visibility:hidden}
+.keepsake{position:absolute;z-index:1;left:var(--kx);top:var(--ky);transform:translate(-50%,-50%);color:#ffda81;filter:drop-shadow(0 1px 3px #101a1a);border:1px solid #f9cd7c;background:#10252ce6;padding:5px;border-radius:50%;display:grid;place-items:center}
+.keepsake svg{width:clamp(15px,3.2cqw,30px);height:auto}
+.keepsake:hover{background:#583415}
+.sceneBar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:20px;color:var(--fog);font-size:13px}
+.sceneBar .link{color:var(--brass)}
+.links{display:flex;flex-wrap:wrap;gap:10px}
+.chip,.choice{border-radius:5px;border:1px solid #92b8b34d;background:#7aa3990a;padding:8px 13px;color:#e0eae2;font-size:14px}
+.chip:hover,.choice:hover{border-color:#e8c782a6;background:#daac6012}
+.chip svg{width:16px;margin-right:6px}
+aside{display:flex;flex-direction:column;min-width:0;align-self:stretch;padding-top:5px}
+.overline{color:var(--foam);font-size:13px;letter-spacing:.15em;display:flex;align-items:center;gap:10px}
+.overline:after{content:"";flex:1;border-top:1px solid var(--line)}
+aside h2{margin:13px 0;font-size:clamp(28px,2.65vw,42px);letter-spacing:.07em}
+#brief{color:#c9dbd7;line-height:1.88;font-size:clamp(14px,1.15vw,17px)}
+#brief strong,.bodytext strong{color:#f6d79d}
+.goal{margin:19px 0 14px;color:#ffe1a7;border-top:1px solid var(--line);padding:14px 0 0;gap:11px;align-items:flex-start;font-size:14px}
+.goal svg{color:var(--brass);margin-top:3px}
+.goal small{display:block;color:var(--fog);margin-top:4px;line-height:1.6}
+#actionList{display:grid;gap:8px}
+.choice{width:100%;justify-content:space-between;align-items:center}
+.choice .what{display:flex;align-items:center;gap:10px}
+.choice svg{color:var(--brass);width:17px;height:17px}
+.choice i{font:14px Georgia;color:var(--foam)}
+#foot{margin-top:auto;padding-top:15px}
+.cta{border-radius:4px;background:linear-gradient(105deg,#ffe4ab,#e5b468);box-shadow:inset 0 0 0 1px #ffe4ba;color:#17292b;font-size:16px;font-weight:600;width:100%;padding:12px 16px}
+.cta:hover{background:#ffe7b6;color:#0b191e}
+#foot small{display:block;font-size:12px;color:#95b5b1;margin-top:6px;text-align:center}
+#dock{margin-top:22px;padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:23px}
+#dock>.link{color:var(--brass);font-size:14px;flex-shrink:0}
+#dock p{flex:1;font-size:14px;color:#b1ccc7}
+#dock b{font-weight:500;color:#f2e7c6}
+#dock .event{color:var(--foam);font-size:14px}
+footer{color:#8ba9a8;font-size:12px;padding:14px 0 16px}
+dialog{background:linear-gradient(140deg,#123238,#081c22 65%);color:var(--paper);border:1px solid #c1a475;border-radius:9px;box-shadow:0 24px 82px #0009;width:min(555px,93vw);max-height:90svh;overflow:auto;padding:0}
+dialog::backdrop{background:#031219c7;backdrop-filter:blur(5px)}
+body:has(dialog[open]){overflow:hidden}
+.dialogHead{padding:20px 24px 15px;border-bottom:1px solid var(--line)}
+.dialogHead h2{font-size:23px}
+.close{font-size:26px;line-height:1;height:32px;width:32px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);flex-shrink:0}
+.bodytext{padding:19px 24px 24px}
+.bodytext p{color:#d6e5df;margin-bottom:15px;line-height:1.8}
+.bodytext p:last-child{margin:0}
+.bodytext .note,.note{font-size:13px;color:var(--foam)}
+.bodytext .warning{color:#ffba9a}
+.bodytext .choice{padding:11px 15px;margin:9px 0;font-size:15px;line-height:1.5}
+.bodytext .choice small,.row small{display:block;margin-top:3px;color:#a9c9c2}
+.bodytext h3{font-size:18px;color:var(--brass);margin:18px 0 8px}
+.bodytext h3:first-child{margin-top:0}
+.bodytext .cta{margin-top:13px}
+.word{font:600 33px/1.6 Georgia;letter-spacing:.03em;color:var(--paper);margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.grid .choice{margin:0}
+.row{padding:11px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--paper)}
+.bodytext .row:first-child{padding-top:0}
+.seq{display:flex;gap:8px;margin:15px 0}
+.seq span{flex:1;padding:12px 0;background:#02141760;border:1px dashed #85b9b57a;border-radius:4px;text-align:center;color:var(--brass)}
+@media(min-width:901px) and (max-height:820px){.wrap{width:min(94vw,1280px)}header{height:65px}.topline{min-height:55px}aside h2{margin:7px 0 10px;font-size:31px}.goal{margin:12px 0;padding-top:10px}#brief{font-size:14px}.choice{padding:7px 12px}#foot{padding-top:12px}.cta{padding:10px 15px}#dock{margin-top:16px;padding:13px 0}.sceneBar{padding-top:16px}}
+@media(max-width:1050px){.brand small{display:none}.layout{gap:22px}.controls{gap:15px}.wrap{width:95vw}.sceneBar{align-items:flex-start;flex-wrap:wrap}}
+@media(max-width:900px){.wrap{width:min(94vw,750px)}.layout{grid-template-columns:1fr;gap:15px}header{height:64px}.topline{min-height:52px}aside{padding-top:0}.overline{display:none}aside h2{font-size:28px;margin:0 0 8px}#brief{font-size:15px}.goal{margin:12px 0;padding-top:12px}.sceneBar{padding-top:14px}.choice{padding:9px 12px}#dock{flex-wrap:wrap;gap:12px}#dock p{min-width:65%}}
+@media(max-width:590px){.wrap{width:calc(100% - 28px)}header .brand>svg{width:28px;height:28px}.brand{gap:6px}.brand h1{font-size:19px}.controls{gap:11px}.controls button{font-size:12px}.controls button svg,.stat span,.sceneBar>span,.stops i,.current .world,.current .first{display:none}.stat{font-size:14px;gap:4px}.current,.stops{letter-spacing:0;font-size:12px;gap:5px}.stops span{margin:0}.topline{min-height:45px}.labels,.sceneTag{top:6px;padding:2px 5px;font-size:11px}.sceneTag{left:6px}.labels{right:6px}.labels svg{width:12px;height:12px}.pin{gap:4px;font-size:11px}.pin i{width:11px;height:11px}.pin span{padding:1px 5px}.sceneBar{gap:9px;font-size:12px}.sceneBar svg{width:16px}.links{gap:6px}.chip{padding:5px 9px;font-size:12px}.layout{gap:12px}.bodytext{padding:17px}.dialogHead{padding:16px 17px}.dialogHead h2{font-size:20px}.controls button[data-act="help"]{display:none}aside h2{font-size:25px}#dock{margin-top:13px;gap:9px}footer.split{align-items:flex-start;flex-direction:column;gap:2px}#dock .event{font-size:13px}.grid .choice{padding:10px}.bodytext .flex{flex-wrap:wrap}}
+@media(max-width:365px){header .brand>svg{display:none}.current,.stops{font-size:11px}.pin{font-size:10px}.pin span{padding:1px 3px}}
+@media(prefers-reduced-motion:no-preference){.picture.swap{animation:in .27s ease-out}@keyframes in{from{opacity:.75}to{opacity:1}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="flex brand"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="7" r="4"/><path d="M20 11v24m-8-19h16M4 23c3 9 11 10 16 14 5-4 13-5 16-14M3 29l1-7 7 1m18 0 7-1 1 7"/></svg><h1>失铃关栈</h1><small>探索迷雾禁区　/　场所推演</small></div>
+<div class="controls"><div class="stat" id="life"></div><button data-act="help">玩法</button><button data-act="journal">手记</button><button data-act="reset">重新推演</button></div></header>
+<div class="topline"><div class="current" id="path"></div><div class="stops" id="tide"></div></div>
+<div class="layout">
+<div>
+<section class="scene" aria-label="可点击的场景"><div class="picture" id="pic"><img id="a" alt=""><img id="b" alt=""></div><div class="veil"></div>
+<div class="sceneTag" id="tag"></div><div class="locs" id="pins"></div><button class="labels" id="labels" data-act="labels">隐藏地名</button></section>
+<div class="sceneBar"><div class="links" id="links"></div><span>点场景标记或按数字键探索</span><button class="link" data-act="hint" id="hint">查找线索</button></div>
+</div>
+<aside aria-live="polite">
+<div class="overline" id="caption"></div><h2 id="title"></h2><div id="brief"></div>
+<div class="goal" id="goal"></div><div id="actionList"></div><div id="foot"></div>
+</aside></div>
+<div id="dock"></div>
+<footer class="split"><button data-act="help">独立设计稿　·　点此查看说明　·　不读写游戏存档</button><span>Codex（OpenAI）　2026-12-25</span></footer>
+</div>
+<dialog id="modal" aria-labelledby="dTitle"><div class="split dialogHead"><h2 id="dTitle"></h2><button class="close" data-act="close" id="close" aria-label="关闭">×</button></div><div class="bodytext" id="bodytext"></div></dialog>
+<script type="application/octet-stream" id="sheet1">../scenes/port-1.290d9696227b722e.png</script>
+<script type="application/octet-stream" id="sheet2">../scenes/port-2.3d141ff0d96bd6b9.png</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),m=$('modal');
+const paths={arrow:'M3 12h17m-6-6 6 6-6 6',right:'M9 6l6 6-6 6',back:'M21 12H4m6-6-6 6 6 6',note:'M5 3h14v18H5q-2 0-2-2V5q0-2 2-2Zm-2 16q0-2 2-2h14M8 8h7M8 12h4',heart:'M12 21 3 12C-2 5 6 0 12 7 18 0 26 5 21 12Z',eye:'M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',star:'m12 1 2.8 8.2L23 12l-8.2 2.8L12 23l-2.8-8.2L1 12l8.2-2.8Z',tag:'M3 4h9l9 9-8 8-10-10ZM7 8h.1',lock:'M7 10V7a5 5 0 0 1 10 0v3M4 10h16v11H4zM12 14v3',compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 16l2-6 6-2-2 6Z'};
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+const btn=(a,t,cl='chip')=>'<button class="'+cl+'" data-act="'+a+'">'+t+'</button>';
+const option=(a,t,d='')=>btn(a,'<span>'+t+(d?'<small>'+d+'</small>':'')+'</span>'+icon('right'),'choice');
+const main=(a,t)=>btn(a,t+icon('arrow'),'cta'),txt=t=>'<p>'+t+'</p>',row=(t,d)=>'<div class="row">'+t+'<small>'+d+'</small></div>';
+const bellNames=['左 · 月纹','中 · 帆船','右 · 星纹'],places={dock:'关栈码头',house:'关栈账房',cellar:'潮下石窖',room:'铸铃密室',shell:'月贝洞',keeper:'守港人的灯下'};
+let s,hidden=false,spots=[],pic=-1,audio;
+function init(event,rare){
+ s={step:7,loc:'dock',event,rare,decision:'',met:false,ledger:false,gauge:false,broken:false,drained:false,pearl:false,seq:[],opened:false,found:false,gift:'',winch:'',hp:100,miss:0,ok:0,pending:{},log:[],start:Math.floor(Math.random()*4)};
+ close();render()
+}
+function show(h,body,locked=false){
+ $('dTitle').textContent=h;$('bodytext').innerHTML=body;$('close').hidden=locked;
+ if(!m.open)m.showModal();m.scrollTop=0
+}
+function close(){if(m.open)m.close()}
+function note(t){s.log.unshift(t)}
+function change(loc){if(places[loc])s.loc=loc;close();render()}
+function paint(i){
+ if(pic===i)return;pic=i;
+ const img=i<4?$('a'):$('b');$('a').hidden=i>=4;$('b').hidden=i<4;
+ img.style.left=i%2?'-100.5%':'-.5%';img.style.top=i%4<2?'-.5%':'-100.5%';
+ img.alt=['涨潮时，守港人守着水中的桅杆','退潮后，桥下拱门与搁浅木船出现','关栈账房，船账与地板暗门','地下石窖，木条堵住发光的门','断木散落地面，露出金色通道','工坊里悬着三口铜钟','瀑布旁有一颗发光的珍珠','黄雨衣婆婆举着黄铜手铃'][i];
+ $('pic').classList.remove('swap');void $('pic').offsetWidth;$('pic').classList.add('swap')
+}
+function eventTitle(){return s.event==='letter'?'九号泊位的住址':'排队的木桶'}
+function eventEnd(){
+ if(s.event==='letter')return s.decision==='stay'?'旧门牌下多了干地邮局，全街人来领信。小满写道，“新家到了，我也到了。”':s.decision==='follow'?'活动门牌钉上了船帮。回信折成小船，收件人是搬家前的小满。':'藤上夹着一封信。小满给旧家的门牌画了个笑脸。';
+ return s.decision==='pass'?'渡口有一排小贝壳，拼成了一个“谢”字。':s.decision==='line'?'寄居蟹寄来团体照。最后一排只有你的两只脚。':'木桶里只剩几枚空壳。寄居蟹一家已经坐船走了。'
+}
+function recommendation(){
+ if(s.gift)return ['平安回执已收好',s.step<10?'手铃的委托已完成。继续走到第 10 格，看看渡口的变化。':s.winch?'手记里可以回看失物、纸签和沉船绞盘的结局。':'船上的大钟仍未使用。想看看它能做什么，可以去检查绞盘。'];
+ if(s.found)return ['带铃舌去见槐婆婆','账房里还留着一盏灯。她会问你想把手铃留在哪里。'];
+ if(s.opened)return ['取回铃舌','铸铃密室的铜匣已打开。'];
+ if(!s.met&&s.step<9)return ['有人在等船','问问穿黄雨衣的守港人，或先到左边的账房翻翻船账。'];
+ if(!s.ledger)return ['先找一条线索','关栈账房的桌上摊着旧船账，边角有三道不同的刻痕。'];
+ if(s.step<9)return ['等第三盏航灯亮起','在下方推进到第 9 格即可退潮，探索和答题不会让潮水变化。'];
+ if(!s.broken)return ['找出门缝里的光','从退潮露出的桥洞或账房暗门下到石窖，检查拱门上松动的封板。'];
+ if(s.loc==='room')return ['试着复原归港信号','三口钟各用一次。选好顺序，再拉动摇柄。手记里可以重看船账。'];
+ return ['循着金光往里走','穿过石窖右侧的拱门，有一间藏在墙后的铸铃室。']
+}
+function giftText(){return s.gift==='ferry'?'渡船的船头挂上了小铃。雾里传来两短一长，岸上也有人应了一声。':'关栈门楣挂上了小铃。第一声响过，睡在账本上的橘猫换了个方向。'}
+function scene(){
+ const low=s.step>=9,a=[],add=(...p)=>a.push(p);
+ let art,title,brief,caption,back=[];
+ switch(s.loc){
+ case 'dock':
+ art=low?1:0;title=low?'桥下多了一扇门':'只露出半截桅杆';caption=low?'回访　/　低潮':'初访　/　高水位';
+ brief=low?'海水退到了乱石后面。先前埋在水里的拱门亮起一盏灯，沿木梯下去，可以直达关栈的石窖。':'槐婆婆每天都来码头听铃。远处那条船在雾里搁了浅，三天没有一声回音。';
+ add('house','关栈账房',27,48);
+ if(low){
+  add('cellar','桥下拱门',17,83);add('winch',s.winch?'查看绞盘':'沉船绞盘',73,47,'aux');add('keeper',s.gift?'看望槐婆婆':'找槐婆婆',48,57,'aux')
+ }else{
+  add('keeper','槐婆婆',51,70,'aux');add('gauge','潮尺',71,46);add('wreck','桅杆',88,32,'aux')
+ }
+ if(s.gift)brief=giftText()+' 桥洞依然敞开。';
+ break;
+ case 'house':
+ art=2;title='木地板下的潮声';caption='室内　/　关栈一层';
+ brief='账房里的船模蒙着灰，羽毛笔下压着一本发黄的船账。'+(low?'铁环不再晃动。木板底下，滴水声传得很远。':'地板上的铁环跟着水声，一起一落。');
+ add('ledger','翻船账',25,56);add('hatch',low?'下地窖':'地板暗门',79,68);add('model','看船模',78,32,'aux');
+ if(low)add('keeper','灯下交谈',50,43,'aux');
+ back=[['dock','出门回码头']];break;
+ case 'cellar':
+ art=s.broken?4:3;title=s.broken?'门后透出暖光':'木板后面还有人？';caption='地下　/　潮下石窖';
+ brief=(s.broken?'松木碎了一地。门后是一条通向铸铃室的短廊。':'三根发黑的木板钉住拱门，两颗钉子已经浮起。那束光照着地上的新木屑。')+(s.rare?' 水沟里还浮着一层珠光。':' 中间的水道只传来海浪的回音。');
+ add(s.broken?'room':'boards',s.broken?'进铸铃室':'检查封板',82,47);
+ add('wheel',s.drained?'已泄水':'红阀轮',18,47,'aux');
+ add('stream',s.drained?'月贝洞':'水道深处',43,44,'aux');
+ back=[['house','爬回账房'],['dock','从桥下出去']];break;
+ case 'room':
+ art=5;title=s.opened?'铜匣弹开了':'找回归港的铃声';caption='密室　/　旧铸铃间';
+ brief=s.opened?(s.found?'匣底留下了一小块褪色的绒布。槐婆婆还在关栈里等着。':'两短一长，墙上的齿轮转了半圈。铜匣里躺着小小的黄铜铃舌。'):'两口小钟，一口大钟。桌上的摇柄连着三支钟槌，匣子的铜锁上刻着一条小船。';
+ if(!s.opened){add('bell0','月纹 · 短',32,32);add('bell1','帆船 · 长',53,38);add('bell2','星纹 · 短',73,30)}
+ add('box',s.opened?'查看铜匣':'铜匣锁',51,74,'aux');
+ back=[['cellar','回到石窖']];break;
+ case 'shell':
+ art=6;title='退潮才看得见的月亮';caption='稀有地块　/　月贝洞';
+ brief=s.pearl?'珍珠仍在贝壳里。你只拓下了它映在洞顶的圆月。':'阀轮把积水引向外海。水帘背后，贝壳慢慢张开，里面藏着一颗映出满月的珍珠。';
+ add('pearl',s.pearl?'看拓片':'拓下月影',61,51);add('waterfall','听水声',28,44,'aux');back=[['cellar','穿过水帘']];break;
+ case 'keeper':
+ art=7;title=s.gift?'铃声又回来了':'小铃修好了';caption='委托　/　灯下的重逢';
+ brief=s.gift?giftText():'槐婆婆把铃舌挂回原处。“以前，渡船靠岸摇两下，屋里的人再应一声。你说这第一只铃，先给谁？”';
+ add('returnBell',s.gift?'看归处':'交还手铃',52,69);back=[['house','回到账房'],['dock','回到码头']];break
+ }
+ return {art,title,brief,caption,a,back}
+}
+function render(){
+ const info=scene(),g=recommendation();paint(info.art);spots=info.a;
+ $('life').innerHTML=icon('heart')+s.hp+'<span>/ 100</span>';
+ $('path').innerHTML='<span class="world">第二层</span><span class="first">'+icon('right')+'</span>沉钟港'+icon('right')+'<b>'+places[s.loc]+'</b>';
+ $('tide').innerHTML='<span>第 '+String(s.step).padStart(2,'0')+' 格已清　·　'+(s.step<9?'潮水未退':'已经退潮')+'</span>'+[7,8,9].map(i=>'<i class="'+(s.step>=i?'lit':'')+'"></i>').join('');
+ $('tag').textContent='第 07 格　/　'+(s.step<9?'涨潮':'退潮');
+ $('pins').innerHTML=spots.map(([act,name,x,y,t=''])=>'<button type="button" class="pin '+t+'" data-act="'+act+'" style="--x:'+x+'%;--y:'+y+'%" aria-label="'+name+'"><i></i><span>'+name+'</span></button>').join('');
+ if(s.loc==='dock'){
+  const badge=(act,title,x,y,d)=>'<button class="keepsake" aria-label="'+title+'" title="'+title+'" data-act="'+act+'" style="--kx:'+x+'%;--ky:'+y+'%"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg></button>';
+  if(s.gift)$('pins').innerHTML+=badge('chime','听一听修好的手铃',s.gift==='door'?26:91,s.gift==='door'?28:75,'M5 15q2-2 2-7a5 5 0 0 1 10 0q0 5 2 7l1 2H4ZM10 20q2 3 4 0M12 1v2');
+  if(s.step===10)$('pins').innerHTML+=badge('event','看纸签事件的结局',60,82,s.event==='letter'?'M2 5h20v14H2ZM2 5l10 8L22 5':'M6 18C-7 0 31 0 18 18l-6 3Zm3-12 3 15 3-15M4 10l8 11 8-11');
+ }
+ $('pins').classList.toggle('hideNames',hidden);$('labels').innerHTML=icon('eye')+(hidden?'显示标记':'隐藏文字');
+ $('caption').textContent=info.caption;$('title').textContent=info.title;$('brief').textContent=info.brief;
+ $('links').innerHTML=info.back.map(([act,t])=>btn(act,icon('back')+t)).join('')||btn('compare',icon('eye')+'对照潮位');
+ $('hint').innerHTML=icon('compass')+'查找线索';
+ $('goal').innerHTML=icon('star')+'<div>'+g[0]+'<small>'+g[1]+'</small></div>';
+ if(s.loc==='room'&&!s.opened){
+  $('actionList').innerHTML='<div class="seq">'+[0,1,2].map((i)=>'<span>'+(['左 · 短','中 · 长','右 · 短'][s.seq[i]]||'待选')+'</span>').join('')+'</div><div class="links">'+[0,1,2].map((i)=>btn('bell'+i,(i+1)+' '+bellNames[i])).join('')+btn('clear','重排')+'</div>'
+ }else if(s.loc==='keeper'&&!s.gift){
+  $('actionList').innerHTML=option('ferry','交给渡船','听见船头报平安')+option('door','挂在关栈','让屋里的人先回应')
+ }else{
+  $('actionList').innerHTML=spots.map(([a,t],i)=>btn(a,'<span class="what"><i>0'+(i+1)+'</i>'+t+'</span>'+icon('right'),'choice')).join('')
+ }
+ let primary='';if(s.loc==='room'&&!s.opened)primary=main('ring','拉下摇柄')+'<small>先在图上安排三支钟槌，拉柄才会答题</small>';
+ else if(s.loc==='room'&&!s.found)primary=main('box','取出铃舌');
+ else if(s.loc==='room'&&s.found&&!s.gift)primary=main('keeper','回账房找槐婆婆');
+ else if(s.loc==='dock'&&s.step<10)primary=main('advance','模拟完成第 '+(s.step+1)+' 格')+'<small>略过该格主线，回到第 7 格看变化</small>';
+ else if(s.loc==='dock'||s.gift)primary=main('journal','回看这趟探索');
+ else primary=main(s.loc==='keeper'?'house':'dock',s.loc==='keeper'?'先不决定':'返回关栈码头');
+ $('foot').innerHTML=primary;
+ $('dock').innerHTML=btn('event',icon('tag')+eventTitle(),'event')+'<p>'+(s.step===10?eventEnd():s.decision?'你已给出建议。完成第 10 格后，回来看看。':s.event==='letter'?['小满想寄一封信。收件地址写着“九号泊位，蓝门”。','海面上有三扇蓝门，信封上多了三片叶子的压痕。','水退了。要在原地等，还是跟着船屋走？'][s.step-7]:'一只木桶在渡口排队，桶里有许多小钳子。')+'</p>'+btn('event',s.step===10?'回看结局 '+icon('right'):'查看事件 '+icon('right'),'link')
+}
+
+const quizBank=[
+ ['plank','木板','火柴','麻绳','羽毛'],['shore','岸边','仓库','晚餐','镜子'],['voyage','航行','马车','票据','影子'],['anchor','船锚','车轮','沙滩','蜡烛'],
+ ['valve','阀门','蜡笔','山谷','木炭'],['cave','洞穴','树冠','云朵','药水'],['shallow','浅的','干燥的','平整的','沉重的'],['stream','溪流','货箱','吊灯','楼梯'],
+ ['bell','铃铛','铁钩','帆布','船长'],['echo','回声','滴水','倒影','火花'],['signal','信号','木箱','足迹','零钱'],['return','返回','呼吸','烹饪','下沉'],
+ ['cargo','货物','船帆','岩石','风向'],['rope','绳索','货舱','甲板','浪花'],['delay','推迟','猜测','跳跃','漂浮'],['tide','潮汐','天气','灯光','山丘']
+];
+const mechanismNames={boards:'撬落松板',wheel:'转动红阀轮',ring:'拉下摇柄',pull:'转动沉船绞盘'};
+let active=null;
+function question(id,choice=''){
+ if(!s.hp)return;
+ const off=Object.keys(mechanismNames).indexOf(id)*4;
+ if(!s.pending[id]){
+  const n=off+(s.start+s.ok+s.miss)%4,order=[1,2,3,4];
+  for(let i=3;i>0;i--){let j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  s.pending[id]={n,order}
+ }
+ const {n,order}=s.pending[id],q=quizBank[n];active={id,n,choice};
+ show(mechanismNames[id],'<p class="note">机关答题　·　生命 '+s.hp+' / 100　·　答错扣 4</p><div class="word" lang="en">'+q[0]+'</div><div class="grid">'+order.map((i,j)=>option('answer'+i,(j+1)+'　'+q[i])).join('')+'</div><p></p>'+btn('close','先离开 · 保留本题'))
+}
+function answer(i){
+ if(!active||!m.open)return;
+ const {id,choice,n}=active;active=null;delete s.pending[id];
+ if(i!==1){
+  s.hp=Math.max(0,s.hp-4);s.miss++;note('错词 · '+quizBank[n][0]+'　'+quizBank[n][1]);render();
+  show(s.hp?'机关没有动':'本次推演结束','<p class="warning">生命 −4　·　剩余 '+s.hp+' / 100</p>'+txt('正确答案是 <strong>'+quizBank[n][0]+'　'+quizBank[n][1]+'</strong>。操作没有执行。')+(s.hp?main('retry','再试一次'):'<p>在正式冒险中，生命归零会结束本局。</p>'+main('again','重新开始这一趟')),!s.hp);
+  if(s.hp)$('bodytext').querySelector('[data-act=retry]').onclick=()=>question(id,choice);
+  return
+ }
+ s.ok++;close();
+ if(id==='boards'&&!s.broken){
+  s.broken=true;note('石窖 · 拆掉了朽木，开辟通往铸铃室的路。');render();return
+ }
+ if(id==='wheel'&&s.rare&&!s.drained){
+  s.drained=true;note('石窖 · 积水退去，月贝洞的入口出现。');render();change('shell');return
+ }
+ if(id==='ring'&&!s.opened){
+  const good=s.seq.join('')==='201';if(good){s.opened=true;note('铸铃室 · 归港信号正确，解开了铜匣。');render()}
+  else {s.seq=[];render();show('听起来不像归港信号',txt('英语答对了。钟槌照你排好的次序敲了一遍，锁没有打开。<strong>不扣生命</strong>。')+txt(s.ledger?'船账写着“星先响，月回应，最后一声把帆船领回港”。':'铜锁上写着“先听星星，再听月亮，让船最后进港”。')+main('close','重新排钟'))}
+  return
+ }
+ if(id==='pull'&&!s.winch){
+  s.winch=choice;note(winchText());render();show('绞盘停住了',txt(winchText())+txt('这次只是推演，不会真的发放装备或进入战斗。')+main('close','回到栈桥'))
+ }
+}
+const winchText=()=>s.winch==='bell'?'放下船钟，第二只风隼首次出招推迟 3 秒。':s.winch?'开舱取走了'+(s.winch==='scope'?'桅顶哨镜':'潮位针')+'。船钟留在原处。':'绞盘还没有动过，货舱和船钟仍能任选一处。';
+function tone(i){
+ try{
+  audio??=new AudioContext();const t=audio.currentTime;
+  const osc=audio.createOscillator(),gain=audio.createGain(),dur=i===1?.9:.23;
+  osc.frequency.value=[523,329.63,659.25][i];gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.09,t+.012);gain.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+dur+.03)
+ }catch{}
+}
+function readEvent(){
+ let letter=s.event==='letter',t='',opts='';
+ if(letter){
+  t=txt('小满攥着一封信。“地址没写错，可蓝门怎么有三扇？”三扇门分别带着烟囱、风铃和常春藤。');
+  if(s.step>=8)t+=txt('信封上有三片叶子的压痕。看水中倒影，<strong>挂藤的门底下是一条船</strong>。原来这条街每天要搬两次家。');
+  if(s.step===9&&!s.decision)opts=option('stay','在原址等','请送水人摆出临时投递桌。')+option('follow','跟着门走','把信交给相邻的船屋，挨家传到藤门。');
+  if(s.step<9)t+='<p class="note">完成第 '+(s.step+1)+' 格后再看。第 9 格退潮时可以给小满出主意。</p>'
+ }else{
+  t=txt('掀开木桶上的布角，一家寄居蟹举起一张团体票。售票员数了三次，每次都多一只。');
+  if(s.step<10&&!s.decision)opts=option('pass','让它们先过','让出队伍前面的空位。')+option('line','陪它们排一次','站到桶后面，等它们拍完照。')
+ }
+ if(s.step===10)t+=txt('<strong>'+eventEnd()+'</strong>');
+ else if(s.decision)t+=txt('你的选择已留下来。等第 10 格完成，来看看发生了什么。');
+ else if(opts)t+='<p class="note">可以不管。完成第 10 格后，这件事会有自己的结局。</p>';
+ show(eventTitle(),t+opts+(opts?btn('close','下次再说'):main('close','继续探索')))
+}
+function journal(){
+ const result=s.step===10?eventEnd():s.decision?'等第 10 格的回信。':'去码头查看纸签事件。';
+ show('这一趟的手记',txt('已完成第 '+s.step+' 格主任务　·　生命 '+s.hp+' / 100<br>机关答对 '+s.ok+' 次　·　错答 '+s.miss+' 次')+
+ row('失铃关栈',s.gift?giftText():recommendation().join('。'))+row(eventTitle(),result)+row('沉船绞盘',winchText())+
+ row('地下见闻',s.pearl?'取得「月贝拓片」，珍珠留在了洞里。':s.drained?'月贝洞已出现。':s.broken?'木板已拆，拱门可以自由进出。':'还没走到石窖深处。')+
+ (s.ledger?row('旧船账 · 回看','两短一长。星先响，月回应，最后一声把帆船领回港。'):'')+
+ (s.log.length?'<h3>沿途记录</h3>'+s.log.map(x=>'<div class="row">'+x+'</div>').join(''):'')+
+ '<p></p>'+main('close','继续看这座港口')+option('reset','换一种开局','可指定事件和稀有地块，或让它们随机出现。'))
+}
+function help(){
+ show('这是一段独立的场所推演',txt('用场景标记、右侧按钮或数字键 1–4 走进关栈。先看槐婆婆和船账，再返回码头。')+
+ txt('点击“模拟完成”会略过后续区块的战斗和主线，直接回到第 7 格。第 9 格完成后退潮，第 10 格完成后收到纸签事件的结果。没有倒计时。')+
+ txt('读线索、对话、看机关预览和进出门免费。拆板、转阀、拉柄、动绞盘先回答一道样题，答错扣 4% 最大生命。选钟槌只排顺序，不会真的触发机关。')+
+ txt('首次推演保证出现月贝洞，纸签随机二选一。“重新推演”可切换普通石窖与稀有洞穴。按 Esc 关窗口，手记能回看船账。刷新会清空这次推演。')+
+ '<p class="note">采用点选式场景和 16 个样词，无自由行走和实战，不读取或改写正式游戏。</p>'+main('close','去码头看看'))
+}
+function endChoice(id){
+ if(s.gift||!s.found)return;s.gift=id;note('手铃 · '+giftText());render();show('这趟委托有了回音',txt(giftText())+txt('槐婆婆把一张盖好章的「平安回执」夹进手记。小铃不占背包，也不会改变船上的大钟。')+main('dock','回到码头')+option('journal','看看这趟的手记'))
+}
+
+function act(a){
+ if(!s.hp&&a!=='again')return;
+ if(a.startsWith('answer')){answer(+a.slice(-1));return}
+ if(a==='retry')return;
+ if(['house','cellar','dock','room'].includes(a))return change(a);
+ if(['stay','follow','line','pass'].includes(a)){
+  if(!s.decision&&s.step<10){s.decision=a;note(eventTitle()+' · '+({stay:'原址等信',follow:'跟船追信',line:'陪着排队',pass:'让蟹先过'})[a]);render()}
+  return readEvent()
+ }
+ if(/^bell[0-2]$/.test(a)){
+  let i=+a.slice(-1);
+  if(!s.opened&&s.seq.length<3&&!s.seq.includes(i)){s.seq.push(i);tone(i);render()}
+  else if(!s.opened)show('钟槌已排好',txt('三口钟各用一次。可以清空计划重新排列，或保留已有顺序。')+option('clear','清空重排')+option('close','保留顺序'));
+  return
+ }
+ switch(a){
+ case 'help':return help();
+ case 'close':active=null;return close();
+ case 'event':return readEvent();
+ case 'journal':return journal();
+ case 'reset':return show('重新推演',txt('选择后会清空当前手记和机关进度。取消可回到原来的地点。')+
+ option('random','随机一趟','木桶或来信各一半，月贝洞按示例概率 25% 出现。')+
+ option('letter','小满的来信 · 月贝洞','四段事件，保留稀有洞穴。')+
+ option('crab','排队的木桶 · 普通石窖','一段偶遇，看看没有洞穴时的石窖。')+btn('close','取消'));
+ case 'random':return init(Math.random()<.5?'letter':'crab',Math.random()<.25);
+ case 'again':return init(s.event,s.rare);
+ case 'letter':case 'crab':return init(a,a==='letter');
+ case 'labels':hidden=!hidden;render();return;
+ case 'advance':
+  if(s.loc!=='dock'||s.step>=10)return;
+  if(s.step===9&&!s.decision)return show('继续走到第 10 格？',txt('纸签事件「'+eventTitle()+'」会自行收尾。关栈、手铃和沉船绞盘都还在。')+option('event','先看看纸签')+option('advanceOK','让它自然收尾'));
+ case 'advanceOK':
+  if(s.step>=10)return;
+  s.step++;close();
+  note(s.step===8?'第 8 格 · 第二盏航灯亮了。':s.step===9?'第 9 格 · 潮水退去，桥下的拱门和沉船绞盘露出来了。':'第 10 格 · '+eventEnd());render();
+  if(s.step===10)readEvent();return;
+ case 'compare':
+  return show('同一座关栈，两条进入路线',txt('涨潮时只有栈桥能进账房，地板下全是水。第 9 格完成后，石阶和拱门露出水面，账房的地板也能掀开。')+
+  '<div class="grid"><div><div id="highPic" style="aspect-ratio:1.6;background-size:200% 200%"></div><small>初访 · 地板封住</small></div><div><div id="lowPic" style="aspect-ratio:1.6;background-size:200% 200%;background-position:100% 0"></div><small>回访 · 两处入口</small></div></div><p></p>'+main('close','关上对照图')),
+  ['highPic','lowPic'].forEach(id=>$(id).style.backgroundImage='url("'+$('a').src+'")');
+ case 'gauge':
+  if(!s.gauge){s.gauge=true;note('潮尺 · 第三盏航灯亮后退潮。')}
+  return show('潮尺上的三道铜痕',txt('“Return at low tide.”　<strong>退潮时回来。</strong>')+txt('已亮 '+(s.step-6)+' 盏。第三盏亮后能从桥下进入石窖。在码头推进到第 9 格，无需等待。')+main('close','记住了'));
+ case 'wreck':return show('桅杆上晃着两根绳',txt('一根拴着货舱，另一根连着船钟。潮水太深，只能等退潮再来。船钟比槐婆婆的手铃大得多。')+main('close','回到码头'));
+ case 'keeper':
+  if(s.found)return change('keeper');
+  if(!s.met){s.met=true;note('槐婆婆 · 帮她找一枚手铃的铃舌。');render()}
+  return show('槐婆婆 · 失去声音的手铃',txt('“从前，船快到家就摇两下手铃，岸上应一声。后来铃舌滚进了铸铃室，最后一班人只好摸黑找岸。”')+txt('“我把回家的信号记在账房里了。要是你下得去石窖，能替我捡回来吗？”')+main('house','进账房找线索')+btn('close','稍后再来'));
+ case 'ledger':
+  if(!s.ledger){s.ledger=true;note('账房 · 找到归港信号。');render()}
+  return show('旧船账 · 归港号',txt('夹页画着两张短货签和一张长货签。<strong>星先响，月回应，最后一声把帆船领回港。</strong>')+
+  txt('“Two short rings, then one long ring.”<br>两声短铃，接一声长铃。')+txt('背面有句小字，“铃舌寄存于铸铃室铜匣。第三盏航灯亮后走地窖。”')+main('close','记进手记'));
+ case 'model':return show('瓶子里的帆船',txt('船帆上绣了一个长长的金色记号。船底刻着“我总是最后一个靠岸”。')+main('close','放回原处'));
+ case 'hatch':return s.step>=9?change('cellar'):show('水正顶着暗门',txt('指缝里冒出一点凉水。先回码头，完成第 9 格主任务后再来。')+main('dock','回到码头'));
+ case 'boards':return show('松动的封板',txt('门上是快要脱落的封条，没有承重钉。拆除后，会永久打开这条通道。')+main('boardsQ','撬开木板 · 答 1 题')+btn('close','先看看别处'));
+ case 'boardsQ':return question('boards');
+ case 'wheel':case 'stream':
+  if(s.drained)return change('shell');
+  if(!s.rare)return show('干涸的支渠',txt('轮轴已经锈死，水道到这里就断了。这一趟没有月贝洞。右边的门仍能进入铸铃室。')+main('close','看看右边的门'));
+  return show('水在往高处流',txt('银色水纹逆着水流转弯。阀轮上刻着半枚贝壳，转动它能把积水放回外海。')+main('wheelQ','转动阀轮 · 答 1 题')+btn('close','保留水道'));
+ case 'wheelQ':return question('wheel');
+ case 'pearl':
+  if(!s.pearl){s.pearl=true;note('稀有见闻 · 月贝拓片。');render()}
+  return show('月贝拓片',txt('贝壳里看见的月亮，比头顶的月亮多了一片帆。你留下拓片，也把珍珠留给了下一位过路人。')+txt('本局见闻已收录，不占背包，不重复发奖。')+main('cellar','回石窖'));
+ case 'waterfall':return show('水滴在石壁上',txt('滴，滴，嗡——两声短，一声长。这里连水声也记得回家的信号。')+main('close','听完了'));
+ case 'clear':s.seq=[];close();render();return;
+ case 'ring':
+  if(s.seq.length!==3)return show('还有钟槌没有排好',txt('点选三口不同的钟，依次排好顺序。可在手记里回看船账。')+main('close','继续排钟'));
+  return question('ring');
+ case 'box':
+  if(!s.opened)return show('铜锁的背面',txt('星、月、帆船，三幅图下面压着两道短痕和一道长痕。先选三口不同的钟，再拉摇柄。')+main('close','试着排列'));
+  if(!s.found){s.found=true;note('铸铃室 · 取得黄铜铃舌。');render()}
+  return show('黄铜铃舌',txt('铃舌上刻着“平安”。失主的名字缝在绒布上，是账房里的槐婆婆。')+main('keeper','把铃舌送回账房')+btn('close','先留在这里'));
+ case 'returnBell':return s.gift?show('平安回执',txt(giftText())+main('dock','回码头')):show('把修好的手铃留在哪里？',option('ferry','交给渡船')+option('door','挂在关栈'));
+ case 'ferry':case 'door':return endChoice(a);
+ case 'winch':
+  return s.winch?show('绞盘已锁定',txt(winchText())+main('close','离开')):show('一只绞盘，两根缆绳',txt('只能拉一次。货舱里有两件可选装备，或者放下大钟影响第 12 格首领战。与手铃委托独立。')+
+  option('scope','吊货舱 · 桅顶哨镜','穿戴时驱雾可标记新区携装怪。')+option('needle','吊货舱 · 潮位针','急救前生命不高于一半时，急救 +9，否则 −3。')+option('delay','放下船钟','让第二只风隼第一次出招推迟 3 秒。')+btn('close','先不决定'));
+ case 'chime':tone(s.gift==='door'?1:2);return show('修好的手铃',txt(giftText())+main('close','回到码头'));
+ case 'delay':case 'needle':case 'scope':if(!s.winch)return question('pull',a==='delay'?'bell':a);return;
+ case 'hint':{
+  const tips=s.loc==='room'&&!s.opened?'右侧的星纹钟先响，左边的月纹钟跟上，再敲中间的帆船钟。由右、左、中依次排列。':recommendation().join('。');
+  return show('沿途线索',txt(tips)+txt(s.step<9?'在码头推进到第 9 格就会退潮。时间流逝不影响水位。':s.rare?'有银色水纹的地方藏着另一条路。在石窖试试红色阀轮。':'普通支渠没有隐藏洞穴，仍然可以找回手铃。')+main('close','继续探索'))
+ }
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b||b.disabled||m.open&&!m.contains(b))return;
+ const a=b.dataset.act;if(a==='retry')return;
+ const prev=s.loc;act(a);
+ if(!m.open&&prev!==s.loc&&matchMedia('(max-width:900px)').matches)document.querySelector('.topline').scrollIntoView({block:'start'})
+});
+document.addEventListener('keydown',e=>{
+ if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4'].includes(e.key))return;
+ const k=Number(e.key)-1;
+ if(m.open){if(active)$('bodytext').querySelectorAll('.grid .choice')[k]?.click();return}
+ if(spots[k])act(spots[k][0])
+});
+m.addEventListener('cancel',e=>{if(!s.hp)e.preventDefault();else active=null});
+m.addEventListener('close',()=>{if(!m.open)active=null});
+$('a').src=$('sheet1').textContent.trim();$('b').src=$('sheet2').textContent.trim();init(Math.random()<.5?'letter':'crab',true)
+</script><script>
+document.addEventListener('keydown',function(e){
+ if(e.key==='Escape'&&!e.repeat&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){
+  e.preventDefault();parent.postMessage('fog-port-preview:exit','*')
+ }
+});
+</script></body></html>

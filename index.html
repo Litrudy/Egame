@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<!-- Codex（OpenAI）｜2026-12-24｜v0.8 离线双幕试玩界面 -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171927">
+<link rel="icon" href="data:,">
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜独立探索预览。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.10.1 在 v0.10.0 群系探索版上恢复遗物逐格高亮、驱雾交界停步与全图怪物及首领成长，兼容污染、截频、营地与已保存的战斗。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.10.2 将每块地图扩至 72×72，调整人物和宝箱比例，新增青色路标、补给支路和独立存档，适配罗盘与两种渲染模式。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.10.3 零号哨站、到边驱雾、定向路线印和五行背包。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.10.4 设置内查阅遗物和装备图鉴。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.10.5 机关答题、纠错与冒险结算。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜合并八位队员、群系怪物与四级词库。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜更新百物远征版本标识。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜v0.11.2 八地异闻，接入八地怪物图鉴与双档模型。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜哨站灯火、单词学习与十级远征。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜八地声景，独立视听版、巡览与动画跳过入口。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜哨站灯火整合版，接入八地声景、雾路商队、十六地招式录及分区推演。 -->
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜五幕远航、群系室内和随机事件。 -->
+<title>逃出迷雾禁区 · 雾灯初航 v0.15.2</title>
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜雾灯初航网页版，分离场景插画、头像和两档三维模型。 -->
+<link rel="stylesheet" href="./assets/css/game.2b74649896606e5b.css">
+</head>
+<body>
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜网页首屏载入提示与资源缺失时的恢复入口。 -->
+<div id="voyageBoot" role="status" aria-live="polite">
+ <style>
+ #voyageBoot{position:fixed;inset:0;display:grid;place-items:center;z-index:10000;text-align:center;color:#ffedc7;background:radial-gradient(ellipse at 50% 38%,#24515b 0%,#142e40 43%,#10192a 88%);font:16px/1.6 "Microsoft YaHei",sans-serif}
+ #voyageBoot>div{width:min(375px,86vw)}
+ #voyageBoot svg{display:block;width:88px;height:88px;margin:0 auto 1.2rem}
+ #voyageBoot strong{letter-spacing:.18em;font:700 clamp(28px,7vw,38px) Georgia,"SimSun",serif}
+ #voyageBoot small{display:block;font:bold 12px/2.6 Georgia,serif;letter-spacing:.38em;color:#82d7c6}
+ #voyageBoot p{color:#e4f3ef;font-size:14px;margin:1rem 0}
+ #voyageBoot progress{display:block;appearance:none;width:61%;height:4px;border:0;margin:1rem auto;background:#102031;accent-color:#83e1c9}
+ #voyageBoot progress::-webkit-progress-bar{background:#102031}
+ #voyageBoot progress::-webkit-progress-value{background:#83e1c9}
+ #voyageBoot button{border:1px solid #ffdc91;border-radius:7px;background:#ffdc91;padding:.49em 1.2em;color:#3c2820;font-weight:700}
+ </style>
+ <div>
+  <svg viewBox="0 0 90 90" fill="none" stroke="#efca86" stroke-width="1.7" aria-hidden="true">
+   <circle cx="45" cy="45" r="36"/><circle cx="45" cy="45" r="31" stroke-dasharray="1 5.49" opacity=".75"/>
+   <path d="M45 1v14M45 75v14M1 45h14M75 45h14M24 66l13-29 29-13-13 29z" stroke-linejoin="round"/>
+   <path d="M37 37l29-13-13 29z" fill="#ffe6aa"/><path d="M53 53L24 66l13-29z" fill="#78dbc8" stroke="none"/>
+   <circle cx="45" cy="45" r="4" fill="#153544"/>
+  </svg>
+  <strong>雾灯初航</strong><small>FOGBOUND</small>
+  <progress value="0" aria-label="载入游戏模块"></progress>
+  <p>正在载入零号哨站…</p>
+  <button type="button" hidden>重新载入</button>
+  <noscript>请启用 JavaScript 后刷新页面。</noscript>
+ </div>
+</div>
+<script>
+(()=>{
+ const el=document.getElementById('voyageBoot'),meter=el.querySelector('progress');
+ meter.max=20;
+ let failed=false;
+ function loaded(e){if(e.target.tagName==='SCRIPT'&&e.target.src)meter.value++}
+ function error(e){if(e.target.tagName==='SCRIPT')failed=true}
+ document.addEventListener('load',loaded,true);document.addEventListener('error',error,true);
+ document.addEventListener('DOMContentLoaded',()=>{
+   document.removeEventListener('load',loaded,true);document.removeEventListener('error',error,true);
+   if(!failed&&document.querySelector('#tools [data-act="settings"]')&&document.querySelector('link[rel="stylesheet"]').sheet){el.remove();return}
+   el.querySelector('p').textContent='部分游戏文件未能载入。请检查网络连接，或确认发布目录中包含完整的 assets 文件夹。';
+   const retry=el.querySelector('button');retry.hidden=false;retry.onclick=()=>location.reload()
+ },{once:true})
+})();
+</script>
+
+<main id="stage">
+<section id="home" class="scene" aria-label="零号哨站">
+  <div id="grounds">
+    <img fetchpriority="high" id="outpost" src="./assets/scenes/outpost.3d3794a08271dedc.png" alt="北侧是雾门，西侧是工坊和篝火，东侧是训练场和藏书角" draggable="false">
+    <canvas id="motes" aria-hidden="true"></canvas>
+    <div id="scoutFrame"><div></div><canvas id="scout" aria-label="勘探员"></canvas></div>
+    <div id="sites"></div>
+  </div>
+  <!-- 署名：Codex（OpenAI）｜2026-12-25｜标题和新手入口按实际内容高度排列。 -->
+  <div class="outpostIntro">
+  <div class="baseBrand"><i data-ico="compass"></i><div>逃出迷雾禁区<small>零号哨站　·　v0.15.2</small></div></div>
+  <button id="firstSail" data-act="schoolOpen" aria-label="新手教程 · 雾灯初航"><i data-ico="compass"></i><span>新手教程<small>点亮雾灯</small></span><i data-ico="arrow"></i></button>
+  </div>
+  <div id="walkTip"></div><div id="touchSites"></div>
+</section>
+<section id="explore" class="scene" hidden>
+ <!-- 署名：Codex（OpenAI）｜2026-12-24｜连续探险、地图记忆、视野控制与追击警示。 -->
+ <canvas id="world"></canvas><canvas id="flatWorld" hidden></canvas><canvas id="veil"></canvas><div class="vignette"></div>
+ <div id="radar"><button data-act="map" id="compassMap" aria-label="打开区块地图" title="地图 · M"><canvas id="mini" width="300" height="300"></canvas><i>北</i></button>
+ <div id="lens"><button data-act="view:-1" aria-label="缩小视野" title="缩小视野，拉近镜头">−</button><button data-act="view:0" aria-label="恢复默认视野" title="恢复默认视野">100%</button><button data-act="view:1" aria-label="扩大视野" title="扩大视野，拉远镜头">+</button></div></div>
+ <div id="warning" hidden></div>
+ <div id="hud"></div><div id="marks"></div>
+</section>
+<section id="combat" class="scene" hidden>
+ <div class="upper"><canvas id="arena"></canvas><div class="shade"></div>
+ <div id="vitals"></div><div id="foes"></div><div id="float"></div>
+ <div id="feedback"></div></div>
+ <div class="console"><div id="question"></div><div id="controls"></div></div>
+</section>
+<div id="tools"></div>
+<button id="skipFilm" class="mBtn" data-act="skipFilm" hidden>跳过 <kbd>空格</kbd></button>
+<aside id="modal" hidden><article id="panel" role="dialog" aria-modal="true"></article></aside>
+<div id="toast" role="status"></div>
+</main>
+
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜基于 v0.10.5，独立选择四级词库和十档冒险难度。
+部分词义整理自 skywind3000/ECDICT 与 grhliu/wordtyper-vocabularies，非官方考试词库，待审校。
+MIT License
+
+Copyright (c) 2025 Linwei
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<!-- 署名：Codex（OpenAI）｜2026-12-24｜载入新版背包与遗物图标。 -->
+<script defer src="./assets/js/three.757418acb491f497.js"></script>
+<script defer src="./assets/js/data.182bc66522d3b968.js"></script>
+<script defer src="./assets/js/catalog.ac20af9f1769a9e9.js"></script>
+<script defer src="./assets/js/gear.65c36392de64f1ae.js"></script>
+<script defer src="./assets/js/relicfx.15ec26c49bf768bc.js"></script>
+<script defer src="./assets/js/crew.d1e5bc59f3173d14.js"></script>
+<script defer src="./assets/js/engine.c1c6993b78bfe321.js"></script>
+<script defer src="./assets/js/field.7e2777696e458583.js"></script>
+<script defer src="./assets/js/assets.e36e27e507b0d17c.js"></script>
+<script defer src="./assets/js/actors.d4e154b50fe5705b.js"></script>
+<script defer src="./assets/js/atlas.618980f01e7cfbcc.js"></script>
+<script defer src="./assets/js/world.896811704ed699bc.js"></script>
+<script defer src="./assets/js/arena.83c31233855acf82.js"></script>
+<script defer src="./assets/js/pack.60490d73d3819ed4.js"></script>
+<script defer src="./assets/js/relicart.1a92988d1ff721f6.js"></script>
+<script defer src="./assets/js/item-art.4a4a222c8cf404e1.js"></script>
+<script defer src="./assets/js/collection.56e4ee96cd6db393.js"></script>
+<script defer src="./assets/js/pack-ui.f1bb45973db24395.js"></script>
+<script defer src="./assets/js/base.824803f82aaa2101.js"></script>
+<script defer src="./assets/js/app.0ffb784734b53f38.js"></script>
+</body></html>

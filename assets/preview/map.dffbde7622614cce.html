@@ -1,0 +1,349 @@
+<!doctype html>
+<!-- 署名：Codex（OpenAI）｜2026-12-25｜《探索迷雾禁区》世界分区交互设计，五层八区与鲸背旧物推演。独立离线文件，不读写游戏数据。 -->
+<html lang="zh-CN">
+<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>探索迷雾禁区 · 世界分区图</title>
+<style>
+:root{color-scheme:dark;--paper:#f8f1d6;--gold:#f3d392;--jade:#8ee0d0;--mist:#adc8c6;--edge:#b3cfc435;--deep:#071b20;--serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",SimSun,serif;--sq:clamp(570px,min(100svh - 177px,57vw),880px)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 18% 10%,#10383b 0,transparent 55%),radial-gradient(ellipse at 88% 95%,#0c292e,transparent 65%),#06171d;color:var(--paper);font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;min-height:100vh}
+body:has(dialog[open]){overflow:hidden}
+button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;padding:0;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff5b7;outline-offset:3px}
+button:active{translate:0 1px}
+button:hover{color:#fff5bf}
+svg{vertical-align:middle;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+i{font-style:normal}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--serif);line-height:1.24}
+.frame{width:min(calc(100% - 56px),calc(var(--sq) + clamp(505px,42vw,619px)));margin:auto}
+header,.logo,.tools,.meta,.heading,.between,.gate,.step,.link,.primary,.mapKey{display:flex;align-items:center}
+header,.between,.heading,.meta,.primary{justify-content:space-between}
+header{height:78px}
+.logo{gap:13px;font-size:14px;color:var(--mist);letter-spacing:.13em}
+.logo h1{font-size:clamp(21px,1.9vw,30px);color:var(--paper);letter-spacing:.09em}
+.logo>svg{height:43px;width:43px;color:var(--gold)}
+.logo>span{border-left:1px solid #b4c9c94d;padding-left:16px}
+.tools{gap:24px;font-size:14px;color:#d3e2dc}
+.link{gap:7px;justify-content:center}
+.link svg{width:18px;height:18px}
+.draft{font-size:12px;color:#afc9bc;letter-spacing:.11em}
+.draft:before{content:'◇';color:var(--gold);margin-right:6px}
+main{display:grid;grid-template-columns:var(--sq) minmax(0,1fr);gap:clamp(24px,3.05vw,52px);align-items:center}
+.chart{width:100%;aspect-ratio:1;position:relative;isolation:isolate;border:1px solid #d2ba84;box-shadow:0 14px 55px #0005,0 0 0 4px #03171d,0 0 0 5px #af95603d;container-type:inline-size}
+.chart img,.chart>svg,.shade,.marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.chart img{z-index:-2}
+.shade{background:radial-gradient(ellipse at center,transparent 60%,#02141e39 90%,#0010189e 100%);box-shadow:inset 0 0 28px #01161c99;z-index:-1}
+.chart>svg{stroke-width:3;overflow:visible}
+.track{stroke:#ffe39a;stroke-width:4;stroke-dasharray:4 11;filter:drop-shadow(0 1px 2px #000)}
+.shadow{stroke:#09232898;stroke-width:7}
+.track.future{stroke:#f7f5d4aa;stroke-width:3;stroke-dasharray:1 13}
+.corner{width:32px;height:32px;position:absolute;top:5px;left:5px;border:solid #f5db9a;border-width:2px 0 0 2px;pointer-events:none}
+.corner:before{content:'';position:absolute;left:4px;top:4px;background:#f4d493;width:5px;height:5px;rotate:45deg}
+.corner:nth-of-type(2){inset:5px 5px auto auto;rotate:90deg}
+.corner:nth-of-type(3){inset:auto 5px 5px auto;rotate:180deg}
+.corner:nth-of-type(4){inset:auto auto 5px 5px;rotate:270deg}
+.mark{position:absolute;pointer-events:auto;left:var(--x);top:var(--y);transform:translate(-50%,-50%);border:1px solid #f1d997a8;border-radius:4px;background:linear-gradient(#142d32f5,#07191ef5);box-shadow:0 2px 0 2px #05131790,0 4px 12px #00101475;white-space:nowrap;padding:4px 12px;display:flex;align-items:center;gap:.46em;color:#fff3d5;text-shadow:0 1px 4px #001018;font-size:clamp(14px,2.45cqw,20px);line-height:1.5;font-weight:700;letter-spacing:.05em}
+.mark i{font:normal .78em Georgia;color:var(--gold);border-right:1px solid #c3ae7666;padding-right:.58em}
+.mark.visited{border-color:#90ead9;color:#b0eee0}
+.mark.visited i{color:#9de3d1}
+.mark:hover,.mark.current{box-shadow:0 0 0 2px #092229,0 0 0 3px #ffe4a0,0 0 24px #ffe59a99;background:linear-gradient(#ffe7ae,#ecc47c);text-shadow:none;color:#102329;border-color:#ffebbf;z-index:2}
+.mark.current:before{content:'';width:.68em;height:.68em;background:#ffe2a3;border:2px solid #553e23;box-shadow:0 0 0 1px #ffe5a5,0 0 14px #ffba48;position:absolute;top:-1.18em;left:50%;transform:translateX(-50%) rotate(45deg)}
+.mark:hover i,.mark.current i{color:#68461e;border-color:#533a2477}
+.mapKey{position:absolute;bottom:2.3%;gap:.55em;left:50%;transform:translateX(-50%);font-size:clamp(11px,1.9cqw,14px);padding:.28em .9em;border-radius:3px;white-space:nowrap;color:#edf3df;background:#05191ee3;letter-spacing:.05em}
+.mapKey b{color:var(--gold)}
+.detail{display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,1.9svh,24px);min-width:0}
+.meta{font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--jade)}
+.meta div{display:flex;align-items:center;gap:10px}
+.meta b{font:600 17px Georgia;color:var(--gold);border-bottom:1px solid #c99950;padding:1px 4px}
+.meta span{color:var(--mist);font-weight:400;letter-spacing:.02em}
+.heading{gap:12px}
+.heading h2{font-size:clamp(34px,3.2vw,54px);font-weight:bold;letter-spacing:.06em}
+.alt{font-size:14px;color:var(--gold);padding:8px 12px;border:1px solid #b69d696e;border-radius:5px}
+.alt:hover{background:#b493491c;border-color:var(--gold)}
+.intro{font-size:clamp(15px,1.15vw,18px);line-height:1.8;color:#d5e3de}
+.intro strong{color:#ffe0a4;display:block;letter-spacing:.04em;font-size:1.07em;margin-bottom:3px}
+.info{border-top:1px solid var(--edge);padding-top:clamp(11px,1.7vh,21px)}
+.info h3{font-size:19px;color:var(--paper)}
+.info .link{font-size:13px;color:var(--jade)}
+.info .link:hover{color:#c9fff4}
+.choices{display:grid;gap:9px;margin-top:13px}
+.pick{display:grid;grid-template-columns:18px 1fr;gap:12px;background:#bfdad006;padding:12px 15px;text-align:left;border:1px solid #4c6a6b;border-radius:6px;align-items:center;line-height:1.5}
+.pick b{font-size:16px;display:block;margin-bottom:2px;color:#ecf1e4;font-weight:600}
+.pick span{font-size:14px;color:#b0c9c7}
+.pick i{width:13px;height:13px;rotate:45deg;border:1px solid #85a6a3;display:grid;place-items:center;justify-self:center}
+.pick:hover{background:#7dbdb313;border-color:#98c8c1}
+.pick.on{border-color:#e1bb78;background:linear-gradient(115deg,#88703d30,#a5884810)}
+.pick.on b{color:var(--gold)}
+.pick.on span{color:#e1e6d7}
+.pick.on i{border-color:#efcc86}
+.pick.on i:after{display:block;content:'';width:7px;height:7px;background:#f4d592;box-shadow:0 0 6px #ebc16c77}
+.gate{gap:14px;margin:2px 0}
+.gate>svg{height:43px;width:43px;flex-shrink:0;color:var(--gold)}
+.gate b{font-size:15px;color:#f1eddd}
+.gate small{color:var(--mist);display:block;font-size:14px;margin-top:3px;line-height:1.62}
+.gate .from{color:var(--gold);font-weight:400;font-size:13px}
+.primary{width:100%;min-height:52px;border-radius:5px;padding:11px 19px;background:linear-gradient(110deg,#f7d99d,#e6b76a);font-size:16px;font-weight:700;color:#18272a;box-shadow:inset 0 0 0 1px #ffe6b4,0 6px 18px #0002}
+.primary:hover{background:#ffe0a3;color:#05151e}
+.primary svg{width:24px;height:24px}
+.primary small{font-weight:400;font-size:13px;margin-left:auto;margin-right:12px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:24px 0 0;border:solid var(--edge);border-width:1px 0}
+.step{min-height:67px;position:relative;gap:13px;justify-content:center;padding:8px;color:var(--mist);text-align:left}
+.step:after{content:"";position:absolute;top:36%;right:0;height:28%;border-right:1px solid var(--edge)}
+.step:last-child:after{display:none}
+.step i{font:16px/1 Georgia;border:1px solid #547076;color:#bcd0cc;display:grid;place-items:center;width:35px;height:35px;border-radius:50%}
+.step small{font-size:11px;display:block;letter-spacing:.09em}
+.step b{color:inherit;font-size:15px}
+.step.done{color:var(--jade)}
+.step.done i{border-color:#609f93;color:var(--jade)}
+.step.active{background:linear-gradient(0deg,transparent,#f5d19213);box-shadow:inset 0 2px 0 var(--gold);color:var(--gold)}
+.step.active i{border-color:#f8d695;color:#ffe3ab}
+.step:hover{background:#bbeae90e}
+footer{display:flex;justify-content:space-between;gap:20px;padding:13px 0 18px;font-size:12px;color:#92adaf}
+dialog{background:linear-gradient(145deg,#103339,#081d23 58%);color:var(--paper);width:min(730px,94vw);border:1px solid #ad976c;border-radius:9px;box-shadow:0 28px 90px #0009;padding:0;max-height:88svh;overscroll-behavior:contain}
+dialog::backdrop{background:#021015cc;backdrop-filter:blur(6px)}
+.dialogHead{position:sticky;top:0;z-index:2;background:#0e2b30;padding:22px 28px 17px;border-bottom:1px solid var(--edge)}
+.dialogHead h2{font-size:25px}
+.dialogHead button{font-size:26px;line-height:1;color:var(--gold);width:33px;height:33px;border:1px solid var(--edge);border-radius:50%}
+.copy{padding:20px 28px 26px}
+.copy p{color:#cbdfd9;margin:6px 0 13px;line-height:1.85}
+.copy h3{font-size:19px;color:#f8d898;margin-top:17px}
+.copy h3:first-child{margin-top:0}
+.copy .note{color:var(--jade);font-size:14px;margin-top:0}
+.copy .line{display:grid;grid-template-columns:40px 1fr;gap:10px;align-items:start;border-bottom:1px solid var(--edge);padding:12px 0}
+.line i{font:italic 21px Georgia;color:#edcb89}
+.line p{margin:0;line-height:1.65}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.compare button{border:1px solid #63828380;padding:12px 14px;border-radius:5px;text-align:left;background:#aac4c705}
+.compare button:first-child:last-child{grid-column:span 2}
+.compare button:hover,.compare button.selected{border-color:#d7b775;background:#ffdf8a11}
+.compare b{display:block;color:#f9dc9f}
+.compare small{display:block;font-size:14px;color:#c4d9d5;margin-top:4px}
+.copy .primary{margin-top:18px}
+@media(min-width:951px) and (max-height:810px){
+:root{--sq:clamp(546px,min(100svh - 154px,56vw),672px)}
+header{height:67px}nav{margin-top:18px}.step{min-height:59px}.heading h2{font-size:36px}
+.detail{gap:12px}.pick{padding:9px 12px}.pick span{font-size:13px}.pick b{font-size:15px}
+.choices{margin-top:10px;gap:8px}.intro{font-size:15px;line-height:1.7}.info{padding-top:12px}.gate small{font-size:13px}.primary{min-height:47px}.meta{font-size:12px}
+}
+@media(min-width:951px) and (max-width:1110px){
+:root{--sq:min(52vw,65svh)}.frame{width:calc(100% - 38px)}main{gap:24px}.step{gap:9px}.detail{gap:11px}.pick{padding:9px 12px}.pick span{font-size:13px}.intro{font-size:15px}.heading h2{font-size:33px}
+}
+@media(max-width:950px){
+.frame{width:min(710px,calc(100% - 32px))}header{height:68px}.draft,.logo>span{display:none}.tools{gap:16px}
+main{display:flex;flex-direction:column;align-items:stretch;gap:24px}.detail{gap:15px}.heading h2{font-size:36px}.intro{font-size:16px}.step{gap:5px;flex-direction:column;text-align:center;padding:9px 1px}.step i{font-size:13px;width:25px;height:25px}.step small{display:none}.step b{font-size:13px}.pick span{font-size:14px}
+}
+@media(max-width:560px){
+.frame{width:calc(100% - 26px)}.logo{gap:6px}.logo>svg{height:30px;width:30px}.logo h1{font-size:18px;letter-spacing:.03em}.tools{gap:13px;font-size:13px}.tools svg{display:none}header{height:57px}.mark{padding:3px 6px;font-size:clamp(11px,3.25vw,15px);gap:.27em}.mark i{padding-right:.31em}.corner{width:19px;height:19px}.mapKey{font-size:10px}
+main{gap:20px}.detail{gap:13px}.heading h2{font-size:32px}.alt{font-size:13px;padding:6px 10px}.intro{font-size:15px}.meta{font-size:12px;letter-spacing:0}.meta div{gap:5px}.pick{padding:10px 12px;gap:9px}.pick b{font-size:15px}.pick span{font-size:13px}.gate small{font-size:13px}.primary{padding:10px 14px}.step b{font-size:12px;letter-spacing:-.04em}nav{margin-top:20px}footer{display:block;line-height:1.9}footer span{display:block}.copy{padding:15px 17px 22px}.dialogHead{padding:14px 17px}.dialogHead h2{font-size:21px}.compare{gap:7px}.compare button{padding:9px}.compare small{font-size:13px}.copy .line{grid-template-columns:28px 1fr}
+}
+@media(prefers-reduced-motion:no-preference){
+button{transition:color .16s,background-color .16s,border-color .16s,box-shadow .16s}
+.detail.fresh{animation:appear .23s ease-out}
+@keyframes appear{from{opacity:.45;transform:translateY(4px)}}
+}
+@media(min-width:1111px) and (min-height:720px){
+ .detail{gap:clamp(16px,2.1svh,24px)}
+ .pick span,.gate small{font-size:14px}
+ .pick{padding:11px 15px}
+ .heading h2{font-size:clamp(38px,3.1vw,52px)}
+}
+@media(max-width:950px){.detail{scroll-margin-top:16px}}
+</style>
+</head>
+<body>
+<div class="frame">
+<header>
+ <div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17.5" stroke-width="1.2"/><path d="M11 11 37 37M11 37 37 11" opacity=".6"/><path fill="#09242a" d="m24 1 4 18 18 5-18 4-4 18-5-18-17-4 17-5z"/><path fill="currentColor" stroke="none" d="M24 2v22l-5-5zm0 22h22l-18 4zm0 0v22l-5-18zM2 24h22l-5-5z"/></svg><h1>探索迷雾禁区</h1><span>世界分区图</span></div>
+ <div class="tools"><span class="draft">设计提案 01</span><button class="link" data-op="compare"><svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>路线对照</button><button class="link" data-op="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9c0-5 8-4 6 0-1 2-3 1-3 5m0 3v.3"/></svg>设计说明</button></div>
+</header>
+<main>
+ <div class="chart" role="group" aria-label="世界地图，下方的雾岸前哨为起点，顶部的鲸眠雾海为终点">
+ <img id="art" alt="雾海中的林地、沉港、风车、熔炉、蓝晶、灯市、钟庭和鲸" width="1254" height="1254">
+ <div class="shade"></div><svg id="route" viewBox="0 0 1000 1000" aria-hidden="true"></svg><div class="marks" id="marks"></div>
+ <span class="corner"></span><span class="corner"></span><span class="corner"></span><span class="corner"></span>
+ <div class="mapKey"><b>◇</b> 点地名看分区 <b>·</b> 从下往上深入</div>
+ </div>
+ <article class="detail" id="detail" aria-live="polite" aria-atomic="true"></article>
+</main>
+<nav id="steps" aria-label="当前预览路线，可切换任意层"></nav>
+<footer><span>世界分区推演　·　只预览设计，不读取游戏存档</span><span>Codex（OpenAI）　2026-12-25</span></footer>
+</div>
+<dialog id="modal" aria-labelledby="dialogTitle"><div class="between dialogHead"><h2 id="dialogTitle"></h2><button data-op="close" aria-label="关闭">×</button></div><div class="copy" id="copy"></div></dialog>
+<script id="regions">
+'use strict';
+const ids=[['shore'],['port','wind'],['kiln','gem'],['fair','clock'],['whale']];
+const bosses=['铁闸蟹','双生风隼','熔炉守卫','逆时钟匠','吞雾鲸'];
+const romans=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ'];
+const levels=['第一层','第二层','第三层','第四层','第五层'];
+const worlds={
+shore:{name:'雾岸前哨',pos:[50,89.4],tag:'让旧路亮起来',land:'雨杉林、盐潮滩、灯芯泽、赤陶坡',
+intro:'第三格结成路线印，背后的灯塔忽然亮了。光束扫过第一格，照出一条先前没看见的小径。',
+ask:'要顺着灯光回去吗？',
+options:[
+['回去看看','快行回第一格，沿灯塔照亮的小径取 1 张换货券。','先拿换货券，再回闸前整备。首领半血后会落锚，记得留盾。'],
+['直接去闸口','省去一次回访，从身边的空边继续开路。','落锚前，地上出现巨大的锚影。举盾后，注意还剩多少充能。']],
+steps:['从零号哨站出发，站在雾墙边选第一片群系。','拾到一片旧灯罩，上面有箭头朝向来路。','形成第一枚路线印，海灯自动照亮第一格的支路。','从地图定位旧路，快行回去取补给，或直接前进。','在闸外看锚影，整备装备和 5×5 背包。','铁闸蟹倒下。左边钟楼沉在水里，右边红帆正在起飞。'],
+field:'叩木獾用两声空响提醒玩家有连击，树上的两道刻痕也能读出次数。'},
+port:{name:'沉钟港',pos:[21.2,75.2],tag:'退潮后，回到沉船',land:'旧港、盐潮滩、灯芯泽、雨杉林',
+intro:'第 7 格只露出半截桅杆。完成第 9 格的主任务，潮水退去。再回到原地，船脊成了通向舱门的小路。',
+ask:'绞盘只能拉一次',
+options:[
+['吊起货舱','从两件当地装备里挑一件，后面三层都能用。','货舱已开启。双隼相隔 5 秒起手，尽量让两只一起降到低血量。'],
+['放下铜钟','钟声惊飞第二只风隼，它的第一招推迟 3 秒。','第二只风隼晚 3 秒出手。先压低第一只的血量，再转火。']],
+steps:['船桅露出水面，岸上水尺刻着三盏航灯。地图记下沉船。','第二盏航灯亮起，露出一截钟索。能看清绞盘连着两处重物。','主任务完成，第三盏灯亮，回到第 7 格的快行提示出现。','顺船脊走到绞盘。先看货样，再决定吊货还是放钟。','闸前还能回去。放弃回访也能迎战，原有宝箱仍可拿。','双隼落上桅杆。若放了铜钟，第二只的首次读条延长 3 秒。'],
+field:'描潮鲎会画出桥的位置和巡逻方向。世界退潮只影响沉船浅滩，盐潮滩的两道水闸仍需自己打开。',
+echo:['铜钟','回放落锚时，读条延长 3 秒。','锚链绷紧前，钟声为你多争取 3 秒蓄能。']},
+wind:{name:'悬帆高原',pos:[79.1,75.2],tag:'借风跨过峡谷',land:'风车原、雨杉林、赤陶坡、晶辉洞',
+intro:'一只空货篮被风托上断崖。沿着红旗和草辙找风口，能看到两处落点。一处堆满货箱，另一处直通双隼的巢。',
+ask:'一匹帆布铺在哪里？',
+options:[
+['拉起运货索道','双向穿过峡谷，首次到达货台获得 18 金和 1 张换货券。','取货后可乘索道返回。留意两只隼的血差，先后击破会触发狂暴。'],
+['在闸口挂挡风帆','第一记风刃伤害降低 6，之后帆布撕裂。','第一记风刃已减弱。趁机蓄能，在下一只出手前压低双方血量。']],
+steps:['试风台放出空篮，展示飞行弧线和安全落点。','追袖鼬跑到下风口，尾部的布袖与红旗同向。','主帆解锁。看见货台与闸口两套架设预览。','主动乘索道取货，或将帆送去闸口。步行石阶始终可用。','检查货台或挡风帆。落点没有贴脸的巡逻怪。','双隼同时现身。挂帆时，第一记伤害招的面板直接显示减免。'],
+field:'滚帆羊撞击时可以借力反伤。石阶通往主线，乘索道只到本地货台，不会跨过未驱散的雾墙。',
+echo:['破红帆','回放落锚时，面板伤害降低 6。','残帆包住巨锚。这一击降低 6 点伤害，再由护盾承受。']},
+kiln:{name:'赤轨炉城',pos:[20,51.5],tag:'为矿车扳一次道岔',land:'灰烬炉、赤陶坡、旧港、风车原',
+intro:'你在两处站台装满矿车。铁轨伸入雾里，分向铸造间和守卫脚下的冷却站。炉门上的封板正在烧红。',
+ask:'最后一车矿送去哪里？',
+options:[
+['运往铸造间','从站台陈列的两件当地装备中免费选一件。','封窑会给守卫 16 甲。及时破甲能取消下一次热浪的强化。'],
+['运往冷却站','喷口对准首领，第一次封窑只获得 8 甲。','首次封窑的护甲从 16 降至 8。等甲出现后再出手，打断强化。']],
+steps:['空矿车停在门口，两格车厢亮起轮廓。','完成主任务，第一块红矿装车。','第二块矿落下。道岔旁露出货样和冷却管。','扳道送车，远处相应站台亮起。','领装备，或在闸前看见对准炉门的喷口。','熔炉守卫抽出封板。首次封窑会反映矿车的去向。'],
+field:'拾炭貘循着冷却管找密室。想另战熄火总管，需要自己插入摇柄。矿车走雾中轨道，不要求把区块铺成直线。',
+echo:['冷却车','回放封窑时，鲸只获得 8 甲。','冷却喷口冲开一半封板。击破剩余的 8 甲即可。']},
+gem:{name:'晶脊矿庭',pos:[80,50.4],tag:'用倒影拼出暗道',land:'晶辉洞、灯芯泽、盐潮滩、灰烬炉',
+intro:'岩壁上的蓝光断了，水里的倒影却还在向前。把两格收集的拓片叠起来，缺口正好吻合。镜座只够折射一次。',
+ask:'把这束光照向哪里？',
+options:[
+['照亮岩壁','开启无战斗的镜后室，取一件本局未持有的遗物。','拿到的遗物要装进背包才会生效。守卫封窑后，及时击破 16 甲。'],
+['照向炉门','首次轻击有甲守卫时额外削 8 甲，溢出不伤生命。','腹甲多了一条亮缝。封窑结算后再轻击，破甲就能熄灭强化。']],
+steps:['取得岩壁拓片，光脉在三道刻痕前断开。','拾到倒影拓片，描棱盲鳗在地面描出缺口。','免费旋看两张拓片，直到断口相合。','答题后转动透镜，选择照亮暗室或炉门。','在暗室取遗物，或查看守卫腹甲上的亮缝。','守卫封窑。选炉门时，首次轻击有甲目标额外削甲。'],
+field:'倒刻螳会模仿来招。先轻击再过载，或先过载后轻击，可以打破镜面。遗物池已空则提前显示换货券。',
+echo:['合缝镜片','封窑后，首次轻击有甲目标额外削 8 甲。','镜片照亮一道裂纹。轻击时额外削甲，不把溢出伤害算到生命上。']},
+fair:{name:'长夜灯市',pos:[21.5,26.1],tag:'点一盏灯，引一艘船',land:'灯芯泽、旧港、雨杉林、盐潮滩',
+intro:'水上全是灯，岸边两艘船却没点火。一艘装着你想换的装备，一艘坐着守夜人。手里只有一盏渡灯。',
+ask:'让哪艘船靠岸？',
+options:[
+['挂在货船上','用一件闲置的普通装备，免费换一件同部位的当地装备。','换货完成后检查穿戴。钟匠提前展示后两招，看到连续长针就要留能。'],
+['请守夜人同行','第一次长针命中时，在护盾之后再抵挡至多 8 点伤害。','水面先亮起一道灯影。守夜人只替你挡一次长针，之后要自己留盾。']],
+steps:['在旧渡口拿到一盏不占背包的船灯。','循水纹认出船头符号，查看货单和守夜人的承诺。','两艘船同时靠近，选择一只灯座挂灯。','点亮的船跟到下一个码头，另一艘驶向雾里。','到最后一站换货，或在水中看见提前亮起的钟针。','逆时钟匠会公开后两招。带着守夜人时，首个长针得到一次保护。'],
+field:'遇见千灯渡婆，放灯送渡也能收录，逆渡才开战。没有可交换的普通装备时，货单预告替换成一张换货券。',
+echo:['渡灯','半血进入回放时，回复 12 点生命。','渡灯亮起，落锚前回复 12 点生命，不超过生命上限。']},
+clock:{name:'倒悬钟庭',pos:[82,24.2],tag:'把未来的两件事调个位置',land:'风车原、晶辉洞、旧港、灰烬炉',
+intro:'两只报时器总比眼下快两拍。左表显示巡逻，右表显示药车。你手里的钥匙可以改变这两件事的顺序，也可以留给钟匠。',
+ask:'唯一的钥匙何时用？',
+options:[
+['先让药车来','恢复 20 生命的药车从第 23 格提前到第 22 格，巡逻后移。','药车已提前。钟匠公开接下来两招，连续长针时要提前留能。'],
+['留给钟匠','按原顺序探索，在首领战中可交换一次预告的后续两招。','可以把长针换到短针之后。交换不会影响正在读条的攻击。']],
+steps:['在脚下的钟面看见两幅还没发生的画面。','经过对应地点，确认报时器按先后预告。','用钥匙提前药车，或把钥匙留在口袋里。','先到的是药车或可绕行的巡逻。药车只回复一次。','前一格未出现的另一件事到来，主任务照常。','首领展示两招预告。钥匙未用时可交换一次不同的后续招式。'],
+field:'位置调换只影响额外事件。主线任务不会变动。两招相同时保留交换机会，看到不同预告时再决定。',
+echo:['逆行怀表','回放结束后的第一招读条延长 4 秒。','怀表开始倒走，留出 4 秒重新组织进攻或急救。']},
+whale:{name:'鲸眠雾海',pos:[51,19.2],tag:'唤醒一个走过的地方',land:'盐潮滩、晶辉洞、雨杉林、灰烬炉',
+intro:'雾里的三座岛忽然一同升起。它们都在鲸背上，带着你这一局走过的地方留下的旧物。',
+ask:'只能唤醒一件旧物',
+field:'吞雾鲸先用换气和深潜，半血回放落锚、封窑各一次。回放不重置血量。最后一战即结算，归航钟负责展示航线。'}
+};
+function echoes(path){return path.slice(1,4).map(key=>{const w=worlds[key];return [w.echo[0]+' · '+w.name,...w.echo.slice(1)]})}
+function stepsFor(key,path){return key==='whale'?[...path.slice(1,4).map(k=>'雾海里浮出'+worlds[k].name+'的'+worlds[k].echo[0]+'。'), '在鲸背的三件旧物里选一件，只有它会在终战中生效。','闸前最后一次换旧物，查看落锚和封窑的图解。','吞雾鲸半血后回放两记旧招。胜利后拉响归航钟，海图留下来路。']:worlds[key].steps}
+</script>
+<script id="artData" type="application/octet-stream">../scenes/map-1.c50bf219e3f39a69.png</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
+const arrow='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>';
+const swap='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>';
+const gateIcon='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="m24 2 19 10v13Q42 37 24 46 6 37 5 25V12Z" opacity=".5"/><path d="M11 19 17 23 24 13 31 23 37 19 33 31H15ZM17 35h14M24 21v5"/></svg>';
+let path=ids.map(list=>list[0]),stage=1,chosen={};
+const range=i=>pad(i*6+1)+'–'+pad((i+1)*6)+' 格';
+const getOptions=key=>key==='whale'?echoes(path):worlds[key].options;
+function drawMap(){
+ $('marks').innerHTML=ids.map((list,i)=>list.map(key=>{
+  const w=worlds[key],active=path[i]===key&&i===stage;
+  return '<button type="button" class="mark '+(active?'current':path[i]===key&&i<stage?'visited':'')+'" data-op="jump" data-v="'+key+'" aria-pressed="'+active+'" aria-label="'+levels[i]+'，'+w.name+'，'+w.tag+'" style="--x:'+w.pos[0]+'%;--y:'+w.pos[1]+'%"><i>'+romans[i]+'</i>'+w.name+'</button>'
+ }).join('')).join('');
+ $('route').innerHTML=path.slice(1).map((k,i)=>{
+  const [x,y]=worlds[path[i]].pos.map(n=>n*10),[xx,yy]=worlds[k].pos.map(n=>n*10);
+  const d='M'+x+' '+y+'C'+(x+(xx-x)*.15)+' '+(y-82)+' '+(xx+(x-xx)*.1)+' '+(yy+85)+' '+xx+' '+yy;
+  return (i<stage?'<path class="shadow" d="'+d+'"/>':'')+'<path class="track '+(i<stage?'':'future')+'" d="'+d+'"/>'
+ }).join('');
+ $('steps').innerHTML=path.map((key,i)=>'<button class="step '+(i===stage?'active':i<stage?'done':'')+'" '+(stage===i?'aria-current="step"':'')+' data-op="jump" data-v="'+key+'"><i>'+romans[i]+'</i><span><small>'+range(i)+'</small><b>'+worlds[key].name+'</b></span></button>').join('')
+}
+function showPanel(fresh=true){
+ const key=path[stage],w=worlds[key],opts=getOptions(key),other=ids[stage].find(x=>x!==key),ix=chosen[key]||0;
+ const section=$('detail');
+ section.classList.remove('fresh');
+ section.innerHTML='<div class="meta"><div><b>'+romans[stage]+'</b>'+levels[stage]+'　/　'+range(stage)+'</div><span>'+(stage===0?'零号哨站出发':'击败'+bosses[stage-1]+'后')+'</span></div>'+
+ '<div class="heading"><h2>'+w.name+'</h2>'+(other?'<button class="link alt" data-op="jump" data-v="'+other+'">'+swap+'看'+worlds[other].name+'</button>':'<button class="link alt" data-op="compare">看其他分区</button>')+'</div>'+
+ '<p class="intro"><strong>'+w.tag+'。</strong>'+w.intro+'</p>'+
+ '<section class="info"><div class="between"><h3>'+w.ask+'</h3><button data-op="six" class="link">看六格推演 '+arrow+'</button></div>'+
+ '<div class="choices" role="group" aria-label="'+w.ask+'">'+opts.map((o,i)=>'<button data-op="pick" data-v="'+i+'" aria-pressed="'+(i===ix)+'" class="pick '+(i===ix?'on':'')+'"><i></i><span><b>'+o[0]+'</b>'+o[1]+'</span></button>').join('')+'</div></section>'+
+ '<div class="gate">'+gateIcon+'<div><b><span class="from">第 '+pad((stage+1)*6)+' 格　/　</span>'+bosses[stage]+'</b><small>'+opts[ix][2]+'</small></div></div>'+
+ '<button class="primary" data-op="'+(stage===4?'end':'next')+'">'+(stage===4?'查看归航记录':'推演下一层')+'<small>'+(stage===4?'回到零号哨站':'击败'+bosses[stage]+'后')+'</small>'+arrow+'</button>';
+ if(fresh){void section.offsetWidth;section.classList.add('fresh')}
+}
+function render(){drawMap();showPanel()}
+function show(title,html){
+ $('dialogTitle').textContent=title;$('copy').innerHTML=html;const m=$('modal');
+ if(!m.open)m.showModal();m.scrollTop=0
+}
+function six(){
+ const k=path[stage],w=worlds[k];
+ show(w.name+' · 六格推演','<p class="note">'+levels[stage]+'　/　'+range(stage)+'　·　'+w.land+'</p>'+
+ stepsFor(k,path).map((line,i)=>'<div class="line"><i>'+pad(stage*6+i+1)+'</i><p>'+line+'</p></div>').join('')+
+ '<h3>路上还会遇见</h3><p>'+w.field+'</p><p class="note">这是一次行程示例。关键地标随主任务出现，脚下的群系仍可自由挑选。</p>')
+}
+function compare(){
+ show('五层雾海 · 八个分区','<p class="note">中间三层各选一岸，左右可交叉，共有 8 条完整航线。点任意地名切换预览。</p>'+
+ ids.map((list,i)=>'<h3>'+romans[i]+'　'+range(i)+'　·　'+bosses[i]+'</h3><div class="compare">'+list.map(k=>'<button data-op="jump" data-v="'+k+'" class="'+(k===path[i]?'selected':'')+'"><b>'+worlds[k].name+'</b><small>'+worlds[k].tag+'</small></button>').join('')+'</div>').join(''))
+}
+function explain(){
+ show('打完首领以后','<p class="note">《探索迷雾禁区》暂定名 · 独立设计稿 01</p><h3>先挑世界，再到雾墙选群系</h3><p>领取首领奖励后，先看远处的两处地标。世界管接下来六格，群系只管眼前一格。走到任一旧区的空边，选定第一张群系卡才锁定新世界。回头补给和四边驱雾都保留。</p>'+
+ '<h3>每层学会一件新事</h3><p>第一格看到变化的线索，第三格完成主任务后有了新去处，第六格用自己的选择迎战首领。可跳过额外事件。没有实时倒计时，走路、背单词和复习不会让潮水或药车抢先一步。</p>'+
+ '<h3>操作机关照常答题</h3><p>在游戏提案里，操作绞盘、转镜或扳道岔仍需答题，答错固定扣最大生命的 4%，动作不生效。看地图、选路线、领物资免费。保留原队员、装备、5×5 背包、印记和自选词库。</p>'+
+ '<h3>怎样试这张图</h3><p>已选好一条示例路线，从铁闸蟹战后开始看。点地图或下方层数可前后跳转，切换本层分区会改变鲸背上的旧物。点两种处理方式可以对比对首领战的影响。浅虚线是建议去向。刷新页面恢复示例。</p>'+
+ '<p class="note">现有双幕版到第 12 格结算。本图只推演设计，不接入游戏或存档，不代表已完成平衡测试。</p><button class="primary" data-op="reset">重置示例路线 '+arrow+'</button>')
+}
+function finish(){
+ show('归航 · 第 30 格','<p class="note">这次从雾海带回的航线</p>'+path.map((key,i)=>'<div class="line"><i>'+romans[i]+'</i><p><b>'+worlds[key].name+'</b>　'+getOptions(key)[chosen[key]||0][0]+'</p></div>').join('')+
+ '<h3>下次可以试试另一岸</h3><div class="compare">'+[1,2,3].map(i=>{const key=ids[i].find(k=>k!==path[i]);return '<button data-op="jump" data-v="'+key+'"><b>'+worlds[key].name+'</b><small>'+worlds[key].tag+'</small></button>'}).join('')+'</div><button class="primary" data-op="flip">改走三处对岸，看看鲸背上的变化 '+arrow+'</button>')
+}
+function navigate(k){
+ const i=ids.findIndex(list=>list.includes(k));if(i<0)return;
+ if(path[i]!==k)delete chosen.whale;
+ path[i]=k;stage=i;render()
+}
+document.addEventListener('click',event=>{
+ const el=event.target.closest('button[data-op]');if(!el)return;
+ const op=el.dataset.op,v=el.dataset.v,m=$('modal'),keyboard=event.detail===0;
+ if(m.open&&op!=='close')m.close();
+ if(op==='close'){m.close();return}
+ if(op==='compare'){compare();return}
+ if(op==='help'){explain();return}
+ if(op==='six'){six();return}
+ if(op==='end'){finish();return}
+ if(op==='pick'){
+  chosen[path[stage]]=Number(v);showPanel(false);
+  if(keyboard)document.querySelector('.pick.on').focus({preventScroll:true});return
+ }
+ if(op==='jump')navigate(v);
+ if(op==='next'&&stage<4)navigate(path[stage+1]);
+ if(op==='reset'){path=ids.map(list=>list[0]);chosen={};stage=1;render()}
+ if(op==='flip'){for(let i=1;i<=3;i++)path[i]=ids[i].find(k=>k!==path[i]);stage=4;delete chosen.whale;render()}
+ if(keyboard){const target=el.classList.contains('mark')?'.mark.current':el.classList.contains('step')?'.step.active':'.detail .primary';document.querySelector(target).focus({preventScroll:true})}
+ if(matchMedia('(max-width:950px)').matches&&!keyboard)$('detail').scrollIntoView({block:'start',behavior:'instant'})
+});
+$('modal').addEventListener('click',e=>{const b=e.currentTarget.getBoundingClientRect();if(e.target===e.currentTarget&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))e.currentTarget.close()});
+render();
+$('art').src=document.getElementById('artData').textContent.trim();
+</script>
+<script>
+document.addEventListener('keydown',function(e){
+ if(e.key==='Escape'&&!e.repeat&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){
+  e.preventDefault();parent.postMessage('fog-port-preview:exit','*')
+ }
+});
+</script></body>
+</html>
