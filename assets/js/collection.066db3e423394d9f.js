@@ -1,4 +1,5 @@
 // 署名：Codex（OpenAI）｜2026-12-25｜按英美口音选择词典录音。缺录音时只选匹配口音的系统声音，并提供剑桥发音页。
+// 署名：Codex（OpenAI）｜2026-12-26｜合并 DELF 的系统法语朗读与慢读，按词条语种隔离词典查询和录音缓存。
 (function(root){
 'use strict';
 let seq=0,audio=null,utter=null,last='',lookup=null;
@@ -30,8 +31,8 @@ function status(id,msg){
 }
 async function system(w,a,n){
  if(n!==seq)return;
- const synth=root.speechSynthesis,lang=langs[a];
- const fallback=()=>{if(n===seq){root.FogArt?.voice?.(false);status(w.id,label(a)+'语音不可用，请点「词典」')}};
+ const fr=w.lang==='fr',synth=root.speechSynthesis,lang=fr?'fr-FR':langs[a];
+ const fallback=()=>{if(n===seq){root.FogArt?.voice?.(false);status(w.id,fr?'法语语音不可用，请检查系统语音包':label(a)+'语音不可用，请点「词典」')}};
  if(!synth||!root.SpeechSynthesisUtterance){fallback();return}
  let all=synth.getVoices();
  if(!all.length){
@@ -42,18 +43,25 @@ async function system(w,a,n){
   if(n!==seq)return;
   all=synth.getVoices()
  }
- const voices=all.filter(v=>v.lang.replace('_','-').toLowerCase()===lang.toLowerCase());
- const v=voices.find(v=>v.localService)||voices[0];
+ const exact=v=>v.lang.replace('_','-').toLowerCase()===lang.toLowerCase();
+ const voices=all.filter(v=>fr?/^fr(?:[-_]|$)/i.test(v.lang):exact(v));
+ const v=voices.find(v=>v.localService&&exact(v))||voices.find(v=>v.localService)||voices.find(exact)||voices[0];
  if(!v){fallback();return}
- const u=utter=new root.SpeechSynthesisUtterance(w.lemma);
- u.lang=lang;u.voice=v;u.rate=.89;
+ const u=utter=new root.SpeechSynthesisUtterance(fr&&w.gender!=='mf'&&w.display?w.display:w.lemma);
+ u.lang=v.lang.replace('_','-');u.voice=v;u.rate=fr?(a==='slow'?.65:.93):.89;
  u.onstart=()=>{if(n===seq)root.FogArt?.voice?.(true)};
  u.onend=()=>{if(n===seq)root.FogArt?.voice?.(false)};
  u.onerror=fallback;
- status(w.id,label(a)+' · 系统合成');try{synth.speak(u)}catch{fallback()}
+ status(w.id,fr?(a==='slow'?'法语 · 慢速':'法语 · 常速'):label(a)+' · 系统合成');try{synth.speak(u)}catch{fallback()}
 }
 async function speak(w,a){
- if(!w?.lemma||!langs[a])return;
+ if(!w?.lemma)return;
+ if(w.lang==='fr'){
+  if(!['fr','slow','uk','us'].includes(a))return;
+  stop();last=w.id;
+  return system(w,a==='us'?'slow':a,seq)
+ }
+ if(!langs[a])return;
  stop();const n=seq,k=w.lemma.toLowerCase();last=w.id;
  const fallback=()=>system(w,a,n);
  root.speechSynthesis?.getVoices();
@@ -79,8 +87,14 @@ async function speak(w,a){
 }
 function buttons(w){
  if(!w)return '';
- const btn=(a,name)=>'<button type="button" data-act="voice:'+a+':'+w.id+'" title="'+name+'发音 · 优先使用在线词典，失败时尝试系统语音" aria-label="'+name+'发音 '+w.lemma+'"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8h4l4-4v12l-4-4H2zM13 7q3 3 0 6M16 4q6 6 0 12"/></svg>'+name+'</button>';
- return '<span class="voiceTools">'+btn('uk','英')+btn('us','美')+'<a href="'+url(w)+'" target="_blank" rel="noopener noreferrer" title="在剑桥词典打开英美发音页">词典 ↗</a><small aria-live="polite" data-voice-note="'+w.id+'"></small></span>'
+ const fr=w.lang==='fr';
+ const btn=(a,name)=>{
+  const desc=fr?'法语'+name:name+'发音';
+  const help=fr?'使用系统法语语音':'优先使用在线词典，失败时尝试系统语音';
+  return '<button type="button" data-act="voice:'+a+':'+w.id+'" title="'+desc+' · '+help+'" aria-label="'+desc+' '+w.lemma+'"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8h4l4-4v12l-4-4H2zM13 7q3 3 0 6M16 4q6 6 0 12"/></svg>'+name+'</button>'
+ };
+ const controls=fr?btn('fr','朗读')+btn('slow','慢读'):btn('uk','英')+btn('us','美')+'<a href="'+url(w)+'" target="_blank" rel="noopener noreferrer" title="在剑桥词典打开英美发音页">词典 ↗</a>';
+ return '<span class="voiceTools">'+controls+'<small aria-live="polite" data-voice-note="'+w.id+'"></small></span>'
 }
 root.FogVoice={speak,buttons,stop,recordings};
 })(window);
@@ -282,6 +296,7 @@ const routes=[
 root.FogStationData={houses,regions,crew,arcs,goals,nodes,dict,code,pathFor,priceFor,routes};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-26｜法语冒险接入八类书屋委托、八组群系词卡与回信，按本局用书切换提示。
 // 署名：Codex（OpenAI）｜2026-12-25｜灯树新增技能传承分支，永久扩充新冒险的技能书池，累计晶砂开销。
 // 署名：Codex（OpenAI）｜2026-12-25｜零号哨站八处设施的永久解锁、预约、远征档案和书屋事件。
 (function(root){
@@ -486,7 +501,7 @@ function answer(profile,r,ans){
  if(count(words)>=5)checkWords(p,z)
 }
 
-const objects=[
+const englishCards=[
  ['branch','树枝','A tiny bell hangs from the branch.','小铃铛挂在树枝上。','The bird landed on a low branch.','鸟落在了一根低矮的树枝上。'],
  ['anchor','锚','We dropped the anchor before sunset.','我们在日落前抛了锚。','Pull up the anchor and set sail.','起锚，出发。'],
  ['brick','砖','One red brick was loose.','有一块红砖松了。','I found a key under a brick.','我在砖下找到了一把钥匙。'],
@@ -496,6 +511,21 @@ const objects=[
  ['mirror','镜子','The mirror caught the light.','镜子映出了亮光。','A silver mirror hung beside the door.','门旁挂着一面银镜。'],
  ['valve','阀门','Turn the valve to stop the steam.','转动阀门，截断蒸汽。','The mechanic replaced a broken valve.','修械工换了一个损坏的阀门。']
 ];
+// 词卡按群系编号共用收集状态和译文。切换语言时重新读取卡面，不改动已领取的奖励。
+const frenchCards=[
+ ['branche','Une clochette est suspendue à la branche.','L’oiseau s’est posé sur une branche basse.'],
+ ['ancre','Nous avons jeté l’ancre avant le coucher du soleil.','Levons l’ancre et partons.'],
+ ['brique','Une brique rouge bougeait.','J’ai trouvé une clé sous une brique.'],
+ ['lanterne','Une lanterne en papier éclairait le chemin.','La gardienne a levé sa lanterne.'],
+ ['vent','Le vent faisait tourner les voiles.','Un vent froid traversait les arbres.'],
+ ['caisse','La caisse portait un sceau bleu.','Nous avons chargé la dernière caisse sur le bateau.'],
+ ['miroir','Le miroir reflétait la lumière.','Un miroir argenté était accroché près de la porte.'],
+ ['vanne','Tournez la vanne pour couper la vapeur.','Le mécanicien a remplacé une vanne cassée.']
+].map(([word,first,reply],i)=>{
+ const [,zh,,meaning,,translation]=englishCards[i];
+ return [word,zh,first,meaning,reply,translation]
+});
+const fieldCards=band=>band>=5?frenchCards:englishCards;
 function success(t){
  const q=t.quest;
  return !!q?.secret&&(q.type!=='cargo'||!!q.points?.some(p=>p.kind==='warehouse'&&p.side===q.safe&&p.done))
@@ -534,7 +564,7 @@ function track(profile,r){
   if(!t.cleared)continue;
   cleared.push(i);unlock(p,3*z);
   if(q)explored.add(z);
-  if(has(r,'F01')&&objects[z]){
+  if(has(r,'F01')&&regions[z]){
    p.cards[z]??={seed:r.seed,step:i,zone:z};
    if(has(r,'F03')&&p.cards[z].seed!==r.seed)p.letters??={};
    if(p.letters&&has(r,'F03')&&p.cards[z].seed!==r.seed)p.letters[z]=true
@@ -601,6 +631,11 @@ const allRecords=goals.flatMap(([_,v])=>v);
 function createStation(opts){
  const {profile,G,btn,main,icon,save,close,view,dialog,toast,crystalBalance}=opts;
  const p=init(profile);
+ const currentBand=()=>opts.run?.()?.band??profile.expeditionBand??1;
+ const instructions=(id,band=currentBand())=>{
+  const text=dict[id].effect;
+  return band>=5?text.replaceAll('英文','法文').replaceAll('英语','法语').replace('fragile、dry、cold','fragile、sec、froid').replace('lantern','lanterne'):text
+ };
  let back=close,tab=0,selected='A01',archive=0,focus=0,room=0,statue=0,album=[],pair=[],reveal=false;
  let scrollView=Math.min(p.scrollTier+1,scrollPrices.length);
  const funds=()=>crystalBalance?crystalBalance():balance(profile);
@@ -653,7 +688,7 @@ function createStation(opts){
    b(booked?'取消预约':same?'改约 · '+n.name:noRoom?'请先取消一项服务':'预约 · '+n.name,'stPick:'+id,'action'+(booked?'':' primary'),noRoom);
   const change=path.length?b((level?'升级':'点亮')+' · '+price+' 晶砂','stBuy:'+id,'action primary',funds()<price)+(funds()<price?'<small>还差 '+(price-funds())+' 晶砂，完成新区后结算可获得。</small>':''):
    n.service?book:'<b class="accent">'+icon('check')+' 已常驻，开启新冒险后生效</b>';
-  return '<aside class="lampInfo"><small>'+id+'　·　'+(n.service?'出发服务':'永久设施')+'　·　'+label+count+'</small><h3>'+n.name+'</h3><div class="lampTime">'+icon('compass')+n.where+'</div><p>'+n.effect+'</p>'+dep+
+  return '<aside class="lampInfo"><small>'+id+'　·　'+(n.service?'出发服务':'永久设施')+'　·　'+label+count+'</small><h3>'+n.name+'</h3><div class="lampTime">'+icon('compass')+n.where+'</div><p>'+instructions(id)+'</p>'+dep+
    (n.service&&level&&same&&!booked?'<small>同时取消「'+dict[same].name+'」。</small>':'')+
    '<div class="lampBuy">'+change+'</div>'+
    (id==='D06'||id==='C10'||id==='E05'||id==='E03'?'<small>到「出发预约」设置目标。</small>':'')+'</aside>'
@@ -702,7 +737,7 @@ function createStation(opts){
  function routeInfo(i){
   const [label,ids,tip,extra]=routes[i],need=[...new Set([...ids,...extra].flatMap(k=>p.ranks[k]?[]:pathFor(k,p.ranks)))];
   const price=priceFor(need,p.ranks);
-  let details=ids.map(id=>'<p><b class="gold">'+dict[id].name+'</b>　'+dict[id].effect+'</p>').join('');
+  let details=ids.map(id=>'<p><b class="gold">'+dict[id].name+'</b>　'+instructions(id)+'</p>').join('');
   const note=price?'<div class="note">还需点亮　'+need.map(k=>dict[k].name).join('、')+'<p>共需 '+price+' 晶砂，当前可用 '+funds()+'。</p></div>':'';
   dialog('stationRoute','出发预约　 /　推荐搭配',label,'<p>'+tip+'</p><div class="note">'+details+'</div>'+note+'<small>确认后替换下一局的两项预约。'+(i===1?'委托目标同步设为旧港。':'')+'</small><div class="actions">'+b('返回','close','action')+
     b(price?'全部点亮并预约':'确认预约','stApply:'+i,'action primary',price>funds())+'</div>',paint)
@@ -716,17 +751,22 @@ function createStation(opts){
  }
 
  function archives(){
+  const record=k=>{
+   const entry=allRecords[k],i=k-48;
+   if(currentBand()<5||i<0||i>=frenchCards.length)return entry;
+   return entry.map(text=>text.replace(englishCards[i][0],frenchCards[i][0]))
+  };
   let base=0;
   const tabs=goals.map(([name,list],i)=>{
    const start=base;base+=list.length;
    return chip(name+'　'+list.filter((x,j)=>p.records[start+j]).length+'/'+list.length,'stGroup:'+i,i===archive)
   }).join('');
   base=[0,24,48,56][archive];
-  const cards=goals[archive][1].map(([name],i)=>{
-   const k=base+i,done=p.records[k];
+  const cards=goals[archive][1].map((_,i)=>{
+   const k=base+i,done=p.records[k],[name]=record(k);
    return chip(icon(done?'check':archive===1?'sword':archive===2?'book':'compass')+' '+name,'stGoal:'+k,k===focus)
   }).join('');
-  const [title,desc,prize]=allRecords[focus];
+  const [title,desc,prize]=record(focus);
   let progressNote='';
   if(archive===1&&focus%3===0){
    const job=jobs[(focus-24)/3];
@@ -766,13 +806,13 @@ function createStation(opts){
   }).join('');
   return '<div class="lampRoutePanels">'+paths+'</div><small>数字表示到访顺序，图标标出每三格得到的印记。撤下或更换只会影响新冒险。</small>'
  }
- const cardName=z=>objects[z][0];
  const art=z=>icon(['leaf','tide','diamond','bell','trace','chest','star','bolt'][z]);
  function library(){
   if(!p.ranks.F01)return locked('F01');
   const ids=Object.keys(p.cards).map(Number);
   if(!ids.length)return '<p>点亮书架后完成一个非首领区域，带回该群系的第一张词卡。</p>';
   if(!ids.includes(statue))statue=ids[0];
+  const objects=fieldCards(currentBand()),cardName=z=>objects[z][0];
   const [en,zh,first,meaning,note,translation]=objects[statue];
   const cards=ids.map(i=>chip(art(i)+' '+cardName(i),'stCard:'+i,i===statue)).join('');
   const line=([en,zh,first,meaning])=>'<p>'+first+(reveal?'<br><small>'+meaning+'</small>':'')+'</p>';
@@ -815,32 +855,36 @@ function createStation(opts){
   })[id];
   if(!next)return null;
   const z=q.zone??r.tiles[7]?.biome??r.tiles[1]?.biome??0;
-  const object=objects[z];
+  const objects=fieldCards(r.band),object=objects[z];
+  const fr=r.band>=5,pick=(en,french)=>fr?french:en;
   const query=(text,options,correct,explain)=>({id,text,options,correct,explain});
   switch(id){
-   case 'F05':return query('FRAGILE · Handle with care.',['保持干燥','轻拿轻放','冷藏运输'],1,'fragile 表示易碎，需轻拿轻放。');
-   case 'F06':return q.read?query('Which delivery was requested?',['送给修械工','送给守灯员','送给厨师'],1,'The lighthouse keeper 是灯塔守护人。'):{id,read:true,text:'Take this parcel to the lighthouse keeper, not the cook.'};
+   case 'F05':return query(pick('FRAGILE · Handle with care.','FRAGILE · Manipuler avec précaution.'),['保持干燥','轻拿轻放','冷藏运输'],1,'fragile 表示易碎，需轻拿轻放。');
+   case 'F06':return q.read?query(pick('Which delivery was requested?','À qui faut-il livrer le colis ?'),['送给修械工','送给守灯员','送给厨师'],1,pick('The lighthouse keeper 是灯塔守护人。','Le gardien du phare 指守灯员。')):{id,read:true,text:pick('Take this parcel to the lighthouse keeper, not the cook.','Livrez ce colis au gardien du phare, pas au cuisinier.')};
    case 'F07':{
     const t=r.tiles[r.pos],site=t.field?.site;
-    if(!t.chest)return query('Find the chest.',['gate','compass','chest'],2,'chest 在这里指宝箱。');
+    if(!t.chest)return query(pick('Find the chest.','Trouvez le coffre.'),['gate','compass','chest'],2,pick('chest 在这里指宝箱。','coffre 在这里指宝箱。'));
     if(site&&!site.used){
-     const [word,iconName,note]={camp:['campfire','heart','营火'],cart:['supply cart','bag','补给车'],tower:['crystal tower','bolt','晶塔']}[site.kind]||[];
-     if(word)return query('Find the '+word+'.',['gate',iconName,'sword'],1,word+' 在这里指'+note+'。')
+     const [word,iconName,note]={camp:[pick('campfire','le feu de camp'),'heart','营火'],cart:[pick('supply cart','le chariot de ravitaillement'),'bag','补给车'],tower:[pick('crystal tower','la tour de cristal'),'bolt','晶塔']}[site.kind]||[];
+     if(word)return query(pick('Find the ','Trouvez ')+word+'.',['gate',iconName,'sword'],1,word+' 在这里指'+note+'。')
     }
-    return query('Find the gate.',['gate','compass','chest'],0,'gate 在这里指返回哨站的传送门。')
+    return query(pick('Find the gate.','Trouvez le portail.'),['gate','compass','chest'],0,pick('gate 在这里指返回哨站的传送门。','portail 在这里指返回哨站的传送门。'))
    }
    case 'F08':{
     const seen=r.tiles.slice(1,6).some(t=>t.biome===z&&t.cleared);
     const hint=seen?'第一幕 · '+regions[z][0]:'示例卡 · '+object[2];
     return query(hint+'<br>'+object[4].replace(new RegExp('\\b'+object[0]+'\\b','i'),'<b class="gold">$&</b>'),[object[1],objects[(z+1)%8][1],objects[(z+3)%8][1]],0,object[4]+'　'+object[5])
    }
-   case 'F09':return q.first!=null?query('The order was for two dry bags. Choose the matching receipt.',['One bag received.','Two dry bags received.','Two crates returned.'],1,'Two dry bags received. 已收两只防水袋。'):
-    query('Order · 2 dry bags, 5 coins each.',['5 coins','15 coins','10 coins'],2,'两只防水袋，每只 5 金，共计 10 金。');
-   case 'F10':return {id,spell:true,text:'点亮夜路的提灯',correct:'lantern',explain:'lantern · 提灯'};
-   case 'F11':return q.pocket==='relic'?query('Place the relic in your bag.',['装入背包','存入银行','出售装备'],0,'relic 是遗物，装入背包生效。'):
-    q.pocket==='gear'?query('Wear the new equipment.',['穿戴装备','卖掉遗物','抄写货签'],0,'equipment 指装备。'):
-    query('Use the purse to carry coins.',['提灯','钱袋','阀门'],1,'purse 在这里指钱袋。');
-   case 'F12':return query('Please send the letter before dark.',['Burn the letter.','Post it after midnight.','Mail it before nightfall.'],2,'before dark 和 before nightfall 都表示天黑前。')
+   case 'F09':return q.first!=null?query(pick('The order was for two dry bags. Choose the matching receipt.','Commande de deux sacs étanches. Choisissez le reçu correspondant.'),pick(['One bag received.','Two dry bags received.','Two crates returned.'],['Un sac reçu.','Deux sacs étanches reçus.','Deux caisses rendues.']),1,pick('Two dry bags received. 已收两只防水袋。','Deux sacs étanches reçus. 已收两只防水袋。')):
+    query(pick('Order · 2 dry bags, 5 coins each.','Commande · 2 sacs étanches à 5 pièces chacun.'),pick(['5 coins','15 coins','10 coins'],['5 pièces','15 pièces','10 pièces']),2,'两只防水袋，每只 5 金，共计 10 金。');
+   case 'F10':{
+    const correct=pick('lantern','lanterne');
+    return {id,spell:true,text:'点亮夜路的提灯',correct,explain:correct+' · 提灯',language:pick('英文','法文')}
+   }
+   case 'F11':return q.pocket==='relic'?query(pick('Place the relic in your bag.','Mettez la relique dans votre sac.'),['装入背包','存入银行','出售装备'],0,pick('relic 是遗物，装入背包生效。','relique 是遗物，装入背包生效。')):
+    q.pocket==='gear'?query(pick('Wear the new equipment.','Portez le nouvel équipement.'),['穿戴装备','卖掉遗物','抄写货签'],0,pick('equipment 指装备。','équipement 指装备。')):
+    query(pick('Use the purse to carry coins.','Utilisez la bourse pour transporter les pièces.'),['提灯','钱袋','阀门'],1,pick('purse 在这里指钱袋。','bourse 在这里指钱袋。'));
+   case 'F12':return query(pick('Please send the letter before dark.','Veuillez envoyer la lettre avant la nuit.'),pick(['Burn the letter.','Post it after midnight.','Mail it before nightfall.'],['Brûlez la lettre.','Postez-la après minuit.','Envoyez-la avant la tombée de la nuit.']),2,pick('before dark 和 before nightfall 都表示天黑前。','avant la nuit 和 avant la tombée de la nuit 都表示天黑前。'))
   }
  }
  function studyReady(r){return !!assignment(r)}
@@ -858,13 +902,13 @@ function createStation(opts){
   if(id==='F08')q.zone??=r.tiles[7].biome;
   let body='';
   if(read)body=main('收好便笺','stReadNote:'+id);
-  else if(spell)body='<form id="lampSpell"><input id="lampInput" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="英文招牌" placeholder="输入英文单词"><button type="submit" class="action primary">提交</button></form>'+
-    (q.hint?'<p class="gold">首字母 l · 共 7 个字母。本次仅练习。</p>':b('查看提示 · 放弃奖励','stHint:'+id));
+  else if(spell)body='<form id="lampSpell"><input id="lampInput" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="'+task.language+'招牌" placeholder="输入'+task.language+'单词"><button type="submit" class="action primary">提交</button></form>'+
+    (q.hint?'<p class="gold">首字母 '+task.correct[0]+' · 共 '+task.correct.length+' 个字母。本次仅练习。</p>':b('查看提示 · 放弃奖励','stHint:'+id));
   else {
    const ids=G.mix([0,1,2],r.seed,id,Number(q.first!=null),'letter');
    body='<div class="lampAnswers">'+ids.map(i=>b(id==='F07'?icon(options[i]):options[i],'stReply:'+id+':'+i,'action')).join('')+'</div>'
   }
-  dialog('stationJob','探险书屋　 /　随行委托',dict[id].name,'<p>'+dict[id].effect+'</p><div class="note"><h3>'+text+'</h3></div>'+body+
+  dialog('stationJob','探险书屋　 /　随行委托',dict[id].name,'<p>'+instructions(id,r.band)+'</p><div class="note"><h3>'+text+'</h3></div>'+body+
     '<div class="actions">'+b('稍后处理','close','action')+'</div><small>委托不扣生命，也不代替机关答题。</small>',serviceBack);
   if(spell&&typeof document!=='undefined'){
    const form=document.getElementById('lampSpell'),input=document.getElementById('lampInput');
@@ -969,12 +1013,51 @@ root.createStation=createStation;
 })(window);
 
 // 署名：Codex（OpenAI）｜2026-12-25｜探险书屋每日计划、分组记词、跨日复习、难词熟词与真实答题记录。
+// 署名：Codex（OpenAI）｜2026-12-26｜接入四册 DELF 法语，按语种切换书架、巩固题型、自动发音与法语重音输入。
 (function(root){
 'use strict';
-const gaps=[1,3,7,14,30],grades=['旧版','初中','高中','四六级','雅思'];
-const goals=[5,10,20,30,50],styles=['mixed','A','B','C'],voices=['off','uk','us'];
-const names={mixed:'轮换',A:'英选中',B:'中选英',C:'拼写'};
-const inBand=b=>Number.isInteger(b)&&b>=1&&b<=4;
+// 署名：Codex（OpenAI）｜2026-12-25｜书屋统一管理每日词书、新冒险用书与巩固题型，按书保存学习进度。
+const gaps=[1,3,7,14,30],goals=[5,10,20,30,50],voices=['off','uk','us'];
+// 下标沿用词条和存档里的 band 编号。新增词书时只追加，避免改变已存编号。
+const grades=root.FogWordBooks=Object.freeze(['旧版','初中','高中','四六级','雅思','DELF A1','DELF A2','DELF B1','DELF B2']);
+const inBand=b=>Number.isInteger(b)&&b>0&&b<grades.length;
+const frBand=b=>grades[b]?.startsWith('DELF ');
+const frVoices=['off','fr','slow'];
+const frLevels=['基础入门','生活沟通','独立交流','讨论与论证'];
+const accents='éèêàâçîïôùûœëü';
+root.FogFrench=Object.freeze({
+ pos(w){
+  if(w.pos==='n')return ({m:'阳性名词',f:'阴性名词',mf:'阴阳通用名词'}[w.gender]||'名词')+(w.plural?' · 复数':'');
+  return ({v:'动词',adj:'形容词',adv:'副词',expr:'表达'}[w.pos]||w.pos)
+ },
+ keys(){
+  return '<div class="frAccents" lang="fr" role="group" aria-label="法语特殊字母">'+[...accents].map(c=>'<button type="button" class="frAccent" data-fr-accent="'+c+'">'+c+'</button>').join('')+'</div>'
+ },
+ bind(input,container){
+  if(!input)return;
+  for(const key of container?.querySelectorAll?.('[data-fr-accent]')||[]){
+   key.onmousedown=e=>e.preventDefault();
+   key.onclick=()=>{
+    if(input.maxLength>=0&&input.value.length-(input.selectionEnd-input.selectionStart)>=input.maxLength)return;
+    input.setRangeText(key.dataset.frAccent,input.selectionStart,input.selectionEnd,'end');
+    input.focus({preventScroll:true});input.dispatchEvent(new Event('input',{bubbles:true}))
+   }
+  }
+ }
+});
+const formats={
+ mixed:{name:'轮换',detail:'按记忆情况轮换题型',sample:'A B C'},
+ A:{name:'英选中',detail:'看英文，选中文释义',sample:'Aa → 中'},
+ B:{name:'中选英',detail:'看中文，选英文单词',sample:'中 → Aa'},
+ C:{name:'拼写',detail:'根据提示拼出单词',sample:'a _ _'}
+};
+const styles=Object.keys(formats);
+const frenchFormats={...formats,
+ A:{name:'法选中',detail:'看法语，选中文释义',sample:'Fr → 中'},
+ B:{name:'中选法',detail:'看中文，选法语表达',sample:'中 → Fr'},
+ C:{name:'拼写',detail:'保留重音，不加冠词',sample:'é _ _'}
+};
+const formatFor=band=>frBand(band)?frenchFormats:formats;
 const dayNumber=d=>Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);
 const prettyDay=d=>{const t=new Date(d*86400000);return (1+t.getUTCMonth())+' 月 '+t.getUTCDate()+' 日'};
 const blank=()=>({fresh:0,due:0,tries:0,firstOK:0});
@@ -983,11 +1066,22 @@ function plan(profile,G,clock=()=>new Date()){
  const first=inBand(profile.expeditionBand)?profile.expeditionBand:1;
  const state=profile.study??={band:first,goal:10,style:'mixed',auto:'off',cards:{},groups:{},logs:{}};
  if(!inBand(state.band))state.band=first;
+ // 旧档中两本书不同，保留原先的独立指定。跟随模式不接触进行中的 run.band。
+ if(typeof state.followBook!=='boolean'||!inBand(profile.expeditionBand))
+  state.followBook=!inBand(profile.expeditionBand)||profile.expeditionBand===state.band;
+ if(state.followBook)profile.expeditionBand=state.band;
  if(!goals.includes(state.goal))state.goal=10;
  if(!styles.includes(state.style))state.style='mixed';
  if(!voices.includes(state.auto))state.auto='off';
+ if(!frVoices.includes(state.autoFr))state.autoFr='off';
  const cards=state.cards??={},groups=state.groups??={},logs=state.logs??={};
- const words=[...G.rows.values()].filter(w=>inBand(w.band)),sets=grades.map((_,i)=>words.filter(w=>w.band===i));
+ const sets=grades.map(()=>[]);
+ for(const w of G.rows.values())if(inBand(w.band))sets[w.band].push(w);
+ function progress(band){
+  const rows=sets[band];
+  const studied=rows.filter(w=>cards[w.id]?.lastPass!=null||cards[w.id]?.known).length;
+  return {studied,total:rows.length}
+ }
  const wordBand=id=>G.rows.get(id)?.band||1;
  const memo=id=>cards[id]??={};
  const batch=()=>groups[state.band];
@@ -1033,14 +1127,13 @@ function plan(profile,G,clock=()=>new Date()){
    if(filter==='hard')return m.hard&&!m.known;
    if(filter==='due')return !m.known&&m.due!=null&&m.due<=d;
    return true
-  }).sort((a,b)=>(cards[a].due??Infinity)-(cards[b].due??Infinity)||Number(!!cards[b].hard)-Number(!!cards[a].hard)||lookup(a).lemma.localeCompare(lookup(b).lemma,'en'))
+  }).sort((a,b)=>(cards[a].due??Infinity)-(cards[b].due??Infinity)||Number(!!cards[b].hard)-Number(!!cards[a].hard)||lookup(a).lemma.localeCompare(lookup(b).lemma,frBand(state.band)?'fr':'en'))
  }
  function daily(d){
   return logs[d]?.[state.band]||blank()
  }
  function stats(){
-  const band=state.band,d=day(),s=daily(d),total=sets[band].length;
-  const studied=sets[band].filter(w=>cards[w.id]?.lastPass!=null||cards[w.id]?.known).length;
+  const band=state.band,d=day(),s=daily(d),{total,studied}=progress(band);
   const available=sets[band].filter(w=>!cards[w.id]?.known&&cards[w.id]?.due==null).length;
   const days=Object.keys(logs).map(Number).filter(n=>daily(n).tries>0);
   const seen=new Set(days);
@@ -1051,9 +1144,19 @@ function plan(profile,G,clock=()=>new Date()){
     attempts:s.tries,firstOK:s.firstOK,day:d,week:Array.from({length:7},(_,i)=>daily(d-6+i))}
  }
  function update(kind,value){
-  if(kind==='band'&&inBand(value))state.band=value;
+  if(kind==='band'&&inBand(value)){
+   state.band=value;
+   if(state.followBook)profile.expeditionBand=value
+  }
+  if(kind==='expedition'&&(value==='follow'||inBand(value))){
+   state.followBook=value==='follow';
+   profile.expeditionBand=state.followBook?state.band:value
+  }
   if(kind==='goal'&&goals.includes(value))state.goal=value;
-  if(kind==='auto'&&voices.includes(value))state.auto=value;
+  if(kind==='auto'){
+   if(frBand(state.band)){if(frVoices.includes(value))state.autoFr=value}
+   else if(voices.includes(value))state.auto=value
+  }
   if(kind==='style'&&styles.includes(value))state.style=value
  }
  function mark(id,field){
@@ -1172,7 +1275,7 @@ function plan(profile,G,clock=()=>new Date()){
   delete groups[state.band];
   return g
  }
- return {state,day,stats,daily,list,begin,rate,current,advance,question,answer,hint,record,update,mark,batch,lookup}
+ return {state,day,stats,progress,daily,list,begin,rate,current,advance,question,answer,hint,record,update,mark,batch,lookup}
 }
 root.createStudyPlan=plan;
 
@@ -1182,6 +1285,10 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
  const single=id=>typeof document==='undefined'?null:document.getElementById(id);
  const enc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
  const audio=w=>root.FogVoice?.buttons?.(w)||'';
+ const lang=w=>w.lang==='fr'?'fr':'en';
+ const term=w=>'<b lang="'+lang(w)+'">'+enc(w.display||w.lemma)+'</b>';
+ const pos=w=>enc(w.lang==='fr'?root.FogFrench.pos(w):w.pos+'.');
+ const autoVoice=()=>frBand(s.band)?s.autoFr:s.auto;
  const reviewWhen=m=>{
   if(m?.known)return '已标熟';
   if(m?.due==null)return '待学习';
@@ -1206,6 +1313,51 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   const n=Math.min(5,a.available,a.goal-a.newToday>0?a.goal-a.newToday:5);
   return (a.newToday>=a.goal?'再学 ':'开始学习 ')+n+' 词'
  }
+ function choices(){
+  const tile=(type,title,label,act)=>btn(icon(type)+'<span><small>'+title+'</small><b>'+label+'</b></span>'+icon('arrow'),act,'studySetting');
+  return '<div class="studySettings">'+tile('book','切换词书',grades[s.band]+'词汇','studyShelf:daily')+
+   tile('compass','巩固题型',formatFor(s.band)[s.style].name,'studyFormats')+'</div>'
+ }
+ function selectBook(target,language){
+  const adventure=target==='expedition';
+  screen=adventure?'expedition':'daily';
+  const active=adventure?(s.followBook?'follow':profile.expeditionBand):s.band;
+  const tab=(v,title)=>btn(title,'studyShelf:'+v,'studyPick','aria-pressed="'+(v===screen)+'"');
+  const tabs='<div class="bookTargets" role="group" aria-label="词书用途">'+tab('daily','每日背词')+tab('expedition','新冒险')+'</div>';
+  const french=language?language==='fr':frBand(adventure?profile.expeditionBand:s.band);
+  const languageTab=(id,title)=>btn(title,'studyLanguage:'+id,'studyLanguage','aria-pressed="'+(french===(id==='fr'))+'"');
+  const languages='<div class="studyLanguages" role="group" aria-label="选择语种">'+languageTab('en','英语')+languageTab('fr','法语 · DELF')+'</div>';
+  const note=adventure?'仅影响新冒险的战斗、机关和技能研习。旧局沿用原书。':
+    s.followBook?'新冒险跟随每日词书。每本书的学习进度分别保存。':
+    '新冒险已单独指定「'+grades[profile.expeditionBand]+'词汇」。切换每日词书不会改变冒险用书。';
+  const follow=adventure?btn(icon('book')+'<span>跟随每日背词</span><b>'+grades[s.band]+'词汇</b>'+(s.followBook?' ✓':''),
+    'studyChoose:follow','studyFollow','aria-pressed="'+s.followBook+'"'):'';
+  const rows=grades.slice(1).map((title,i)=>{
+   const id=i+1;
+   if(frBand(id)!==french)return '';
+   const {studied,total}=p.progress(id),selected=id===active;
+   const pct=total?Math.round(studied/total*100):0;
+   const amount=total.toLocaleString('zh-CN');
+   const code=french?title.slice(-2):String(id).padStart(2,'0');
+   return btn('<span class="studyCover" aria-hidden="true">'+icon('book')+'<i>'+code+'</i></span>'+
+    '<span class="studyTitle"><b>'+(french?title:title+'词汇')+'</b>'+(french?'<small>'+frLevels[id-5]+'</small>':'')+'<small>已学 '+studied+' / '+amount+' 词</small>'+
+    '<span class="studyProgress"><i style="width:'+pct+'%"></i></span></span>'+
+    '<span class="studyCheck" aria-hidden="true">'+(selected?'✓':'')+'</span>',
+    'studyChoose:'+id,'studyVolume','aria-pressed="'+selected+'"')
+  }).join('');
+  panel('选择词书',tabs+'<p class="studyTip">'+note+'</p>'+follow+languages+
+   '<div class="studyVolumes">'+rows+'</div><div class="actions">'+btn('返回学习计划','studyHome')+'</div>',dashboard,'探险书屋　/　我的词书')
+ }
+ function selectFormat(){
+  screen='formats';
+  const items=styles.map(k=>{
+   const f=formatFor(s.band)[k],selected=s.style===k;
+   return btn('<span class="formatSample">'+f.sample+'</span><span class="studyTitle"><b>'+f.name+'</b><small>'+f.detail+'</small></span>'+
+    '<span class="studyCheck" aria-hidden="true">'+(selected?'✓':'')+'</span>','studyStyle:'+k,'studyFormat','aria-pressed="'+selected+'"')
+  }).join('');
+  panel('巩固题型','<p class="studyTip">从下一组背词开始生效。冒险中的题型比例仍由难度决定。</p>'+
+   '<div class="studyVolumes">'+items+'</div><div class="actions">'+btn('返回学习计划','studyHome')+'</div>',dashboard,'探险书屋　/　每日背词')
+ }
  function dashboard(){
   screen='plan';
   const a=p.stats(),weekdays='日一二三四五六',last=new Date(a.day*86400000).getUTCDay();
@@ -1221,17 +1373,15 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   const summary='<div class="studyToday"><section class="studyQuota"><div class="studyRing" style="--done:'+progress+'%"><div><b>'+a.newToday+'<small> / '+a.goal+'</small></b><span>今日新词</span></div></div>'+
    '<div class="studyNumbers"><b>已复习 <em>'+a.reviewToday+'</em> 词</b><b>连续学习 <em>'+a.streak+'</em> 天</b><small>已学或标熟 '+a.studied+' / '+a.total+'</small></div></section>'+
    '<section class="studyChart"><div class="studyTop"><b>近七天</b><small><i></i>新词　<i></i>复习</small></div><div class="studyBars">'+bars+'</div></section></div>';
-  panel('每日背词',summary+
+  panel('每日背词',choices()+summary+
    '<div class="studyCounts">'+count('due','待复习',a.due)+count('hard','难词',a.hard)+count('known','熟词',a.known)+'</div>'+
    '<div class="studyOptions">'+
-   picker('词库等级','studyBand',grades.slice(1).map((x,i)=>[i+1,x]),a.band)+
    picker('每日新词','studyGoal',goals.map(n=>[n,n+' 词']),a.goal)+
-   picker('巩固题型','studyStyle',styles.map(v=>[v,names[v]]),s.style)+
-   picker('自动发音','studyAuto',[['off','关闭'],['uk','英式'],['us','美式']],s.auto)+'</div>'+
-   '<p class="studyTip">'+(a.pending?'已保存进度，这组仍用原题型。可自由切换词库。':a.due?'先练到期词，再学新词。冒险错词也会在这里出现。':a.newToday>=a.goal?'今天的新词目标已达成，可继续加练。':'每组最多 5 词。先回想词义，再看释义和例句，最后做题巩固。')+'</p>'+
+   picker('自动发音','studyAuto',frBand(s.band)?[['off','关闭'],['fr','法语常速'],['slow','法语慢速']]:[['off','关闭'],['uk','英式'],['us','美式']],autoVoice())+'</div>'+
+   '<p class="studyTip">'+(a.pending?'本组已保存，仍用原题型。切换词书后可随时回来继续。':a.due?'先练到期词，再学新词。冒险错词也会在这里出现。':a.newToday>=a.goal?'今天的新词目标已达成，可继续加练。':'每组最多 5 词。先回想词义，再看释义和例句，最后做题巩固。')+'</p>'+
    '<div class="actions">'+btn(icon('book')+'错词图鉴','studyBook')+main(icon('play')+goText(a),'studyGo')+'</div>'+
    '<small class="studyInfo">按本地日期统计。按期独立答对后，间隔从 1 天逐步延长到 3、7、14、30 天。释义待审校。</small>',
-   exit,prettyDay(a.day)+'　 /　探险书屋 · '+grades[a.band])
+   exit,prettyDay(a.day)+'　/　新冒险 · '+(s.followBook?'跟随每日词书':grades[profile.expeditionBand]+'词汇'))
  }
  function listPage(filter,n=0){
   tab=filter;screen='list';
@@ -1240,8 +1390,8 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   page=Math.min(pages-1,Math.max(0,n));
   const rows=ids.slice(page*size,(page+1)*size).map(id=>{
    const w=p.lookup(id),m=s.cards[id];
-   const detail=Object.entries(m.forms||{}).map(([mode,v])=>names[mode]+' '+v.right+' / '+(v.right+v.wrong)).join('　');
-   return '<article><div><b lang="en">'+enc(w.lemma)+'</b>　'+enc(w.pos)+'. '+enc(w.zh)+
+   const detail=Object.entries(m.forms||{}).map(([mode,v])=>formatFor(s.band)[mode]?.name+' '+v.right+' / '+(v.right+v.wrong)).join('　');
+   return '<article><div>'+term(w)+'　'+pos(w)+' '+enc(w.zh)+
     '<small>'+reviewWhen(m)+(detail?'　·　答对 '+detail:'')+'</small></div>'+
     '<div class="studyListOps">'+audio(w)+(m.known?btn('恢复复习','studyRestore:'+id,'studyPick'):m.hard?btn('移出难词','studyUnstar:'+id,'studyPick'):'')+'</div></article>'
   }).join('');
@@ -1253,16 +1403,19 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
  }
  function meaning(w,show){
   const aliases=(w.accept||[]).filter(v=>G.norm(v)!==G.norm(w.lemma));
-  return '<div class="studyTerm"><b lang="en">'+enc(w.lemma)+'</b><div>'+audio(w)+'</div></div>'+
-   (show?'<p class="studyDefinition">'+enc(w.pos)+'.　'+enc(w.zh)+'</p>'+
+  return '<div class="studyTerm">'+term(w)+'<div>'+audio(w)+'</div></div>'+
+   (show?'<p class="studyDefinition">'+pos(w)+'　'+enc(w.zh)+'</p>'+
+   (w.theme?'<small>'+enc(w.theme)+'</small>':'')+
    (aliases.length?'<small>也可拼作 '+aliases.map(enc).join(' / ')+'</small>':'')+
-   (w.example?'<blockquote lang="en">'+enc(w.example)+'</blockquote>':''):'<p class="studyMeaning">回想一下这个词的中文意思</p>')
+   (w.example?'<blockquote lang="'+lang(w)+'">'+enc(w.example)+'</blockquote>'+(w.exampleZh?'<small>'+enc(w.exampleZh)+'</small>':''):''):'<p class="studyMeaning">回想一下这个词的中文意思</p>')
  }
  function spell(w,t){
   const lengths=[...new Set(w.accept.map(x=>x.length))].join(' / ');
-  return '<div class="studySpell">'+(w.cloze?'<blockquote lang="en">'+enc(w.cloze)+'</blockquote>':'')+
-   '<form id="studyForm" class="form"><input id="studyInput" type="text" name="word" lang="en" aria-label="拼写单词" placeholder="输入完整单词" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text" maxlength="48" required value="'+enc(t.draft)+'">'+
+  const french=w.lang==='fr';
+  return '<div class="studySpell">'+(w.cloze?'<blockquote lang="'+lang(w)+'">'+enc(w.cloze)+'</blockquote>':'')+
+   '<form id="studyForm" class="form"><input id="studyInput" type="text" name="word" lang="'+lang(w)+'" aria-label="拼写单词" placeholder="'+(french?'只写词头，保留重音':'输入完整单词')+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="text" maxlength="48" required value="'+enc(t.draft)+'">'+
    '<button class="action primary" type="submit">核对</button></form>'+
+   (french?root.FogFrench.keys():'')+
    (t.hint?'<small>首字母 '+enc(w.lemma[0])+'　·　'+lengths+' 个字母　·　提示后明天再测</small>':btn('看提示','studyHint','studyLink'))+'</div>'
  }
  function task(){
@@ -1290,8 +1443,9 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
    actions+=main(t.ok&&left?'本组小结':!t.ok&&left?'立即再试':'继续','studyNext');
    after=t.ok?reviewWhen(s.cards[t.id]):left?'看清释义后，重新独立作答。':'这个词已放回本组，稍后再试。'
   }else if(q){
-   content='<small>'+({A:'选出正确的中文意思',B:'选出对应的英文单词',C:'根据词义拼写英文'})[q.mode]+'</small>'+
-    '<div class="studyPrompt '+(q.mode==='A'?'english':'')+'">'+enc(q.stem)+' <small>'+enc(w.pos)+'.</small></div>'+
+   const prompts=w.lang==='fr'?{A:'选出正确的中文意思',B:'选出对应的法语表达',C:'拼写法语词头，不加冠词，保留重音'}:{A:'选出正确的中文意思',B:'选出对应的英文单词',C:'根据词义拼写英文'};
+   content='<small>'+prompts[q.mode]+'</small>'+
+    '<div class="studyPrompt '+(q.mode==='A'?'english':'')+'"><span lang="'+(q.mode==='A'?lang(w):'zh')+'">'+enc(q.stem)+'</span> <small>'+pos(w)+'</small></div>'+
     (q.mode==='A'?audio(w):'');
    actions=q.mode==='C'?spell(w,t):'<div class="mechOpts">'+q.options.map((x,i)=>btn('<kbd>'+(i+1)+'</kbd>'+enc(x),'studyPick:'+i)).join('')+'</div>';
    after=btn('想不起来，查看答案','studyPass','studyLink')
@@ -1306,10 +1460,11 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   if(q?.mode==='C'&&form&&input){
    form.onsubmit=e=>{e.preventDefault();if(screen==='task'&&p.current()===t&&g.phase==='ask')checkAnswer(input.value)};
    input.oninput=()=>{t.draft=input.value;save()};
+   if(w.lang==='fr')root.FogFrench.bind(input,single('panel'));
    input.focus()
   }
   save();
-  if((g.phase==='show'||check&&t.question.mode!=='A'||q?.mode==='A')&&s.auto!=='off')root.FogVoice?.speak?.(w,s.auto)
+  if((g.phase==='show'||check&&t.question.mode!=='A'||q?.mode==='A')&&autoVoice()!=='off')root.FogVoice?.speak?.(w,autoVoice())
  }
  function summary(group){
   screen='summary';
@@ -1317,7 +1472,7 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   const a=p.stats();
   const rows=group.items.map(t=>{
    const w=p.lookup(t.id);
-   return '<article><div><b lang="en">'+enc(w.lemma)+'</b>　'+enc(w.zh)+'<small>'+reviewWhen(s.cards[t.id])+(t.tries>1?'　·　重试 '+(t.tries-1)+' 次':'')+'</small></div>'+audio(w)+'</article>'
+   return '<article><div>'+term(w)+'　'+enc(w.zh)+'<small>'+reviewWhen(s.cards[t.id])+(t.tries>1?'　·　重试 '+(t.tries-1)+' 次':'')+'</small></div>'+audio(w)+'</article>'
   }).join('');
   const line=['本组通过 '+passed+' 词',group.tried?'无提示首答正确 '+group.firstOK+' / '+group.tried:'',skipped?'标熟 '+skipped+' 词':'',later?'明天重试 '+later+' 词':''].filter(Boolean).join('　·　');
   panel('本组小结','<p class="studyTip">'+line+'</p><div class="studyShelf">'+rows+'</div>'+
@@ -1336,6 +1491,15 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   if(k==='study'){open();return true}
   if(view()!=='study'||!k.startsWith('study'))return false;
   if(k==='studyHome')dashboard();
+  else if(k==='studyShelf')selectBook(v);
+  else if(k==='studyLanguage'&&(screen==='daily'||screen==='expedition'))selectBook(screen,v);
+  else if(k==='studyFormats')selectFormat();
+  else if(k==='studyChoose'&&(screen==='daily'||screen==='expedition')){
+   const value=v==='follow'?'follow':+v;
+   p.update(screen==='daily'?'band':'expedition',value);save();dashboard()
+  }else if(k==='studyStyle'&&screen==='formats'){
+   p.update('style',v);save();dashboard()
+  }
   else if(k==='studyBook')book();
   else if(k==='studyList'&&['hard','due','known','all'].includes(v))listPage(v);
   else if(k==='studyPage')listPage(tab,+v);
@@ -1344,8 +1508,8 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
   }else if(k==='studyGo'||k==='studyHard'){
    if(p.begin(k==='studyHard'?'hard':'plan'))task();else listPage('all')
   }else if(screen==='plan'){
-   const map={studyBand:'band',studyGoal:'goal',studyAuto:'auto',studyStyle:'style'};
-   if(map[k]){p.update(map[k],k==='studyGoal'||k==='studyBand'?+v:v);save();dashboard()}
+   const map={studyGoal:'goal',studyAuto:'auto'};
+   if(map[k]){p.update(map[k],k==='studyGoal'?+v:v);save();dashboard()}
   }else if(screen==='task'&&p.batch()){
    const t=p.current(),phase=p.batch().phase;
    if(k==='studyStar'){p.mark(t.id,'hard');save();const el=single('panel')?.querySelector?.('.studyBookmark');

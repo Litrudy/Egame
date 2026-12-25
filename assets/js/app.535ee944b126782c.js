@@ -2,14 +2,14 @@
 // 署名：Codex（OpenAI）｜2026-12-25｜离线版与网页版共用的完整存档文件、损坏检测及导入前校验。
 (function(root){
 'use strict';
-const format='fogbound-save',version=1,gameVersion='0.15.2',maxBytes=8*1024*1024;
+const format='fogbound-save',version=1,gameVersion='0.16.0',maxBytes=8*1024*1024;
 const map=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const list=(x,max=65536)=>Array.isArray(x)&&x.length<=max;
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const num=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max;
 const has=(obj,id)=>typeof id==='string'&&Object.hasOwn(obj,id);
 const strings=a=>list(a)&&a.every(x=>typeof x==='string');
-const grade=x=>int(x,1,4),zone=x=>int(x,0,7),stamp=x=>int(x,0,6);
+const grade=x=>int(x,1,root.FogWordBooks.length-1),zone=x=>int(x,0,7),stamp=x=>int(x,0,6);
 const fail=msg=>{throw new Error(msg)};
 const check=(ok,area)=>{if(!ok)fail('存档中的'+area+'数据不完整或与当前版本不兼容。')};
 const size=s=>{
@@ -224,18 +224,36 @@ function stringify(profile){
  size(text);
  return text
 }
+// 署名：Codex（OpenAI）｜2026-12-26｜导入旧 DELF 独立游戏存档时转换分册编号，保留稳定词条 ID，沿用原有确认与备份。
+function importDelf(p){
+ const convert=n=>{check(int(n,1,4),'DELF 词书');return n+4};
+ const moveBooks=obj=>Object.fromEntries(Object.entries(obj).map(([n,v])=>[convert(+n),v]));
+ const s=p.study;
+ p.expeditionBand=convert(p.expeditionBand??1);
+ p.trialBand=convert(p.trialBand??1);
+ if(p.run)p.run.band=convert(p.run.band??1);
+ if(p.station?.replay)p.station.replay.band=convert(p.station.replay.band??1);
+ if(s){
+   s.band=convert(s.band);
+   s.autoFr=s.auto==='uk'?'fr':s.auto==='us'?'slow':'off';s.auto='off';
+   s.groups=moveBooks(s.groups);
+   for(const day of Object.keys(s.logs))s.logs[day]=moveBooks(s.logs[day])
+ }
+}
 function parse(text){
  size(text);
  let f;
  try{f=JSON.parse(text.replace(/^\uFEFF/,''))}catch{fail('无法解析 JSON，请选择完整的游戏存档文件。')}
- if(!map(f)||f.format!==format)fail('请选择由《逃出迷雾禁区》导出的存档。');
+ const delf=map(f)&&f.format==='fogbound-delf-fr-save'&&f.gameVersion==='0.15.2';
+ if(!map(f)||(!delf&&f.format!==format))fail('请选择由《逃出迷雾禁区》导出的存档。');
  if(Object.keys(f).some(k=>!['format','version','gameVersion','exportedAt','profile','checksum'].includes(k)))fail('存档含有不受支持的字段。');
- if(f.version!==version||!['0.13.0','0.14.0','0.15.0','0.15.1',gameVersion].includes(f.gameVersion))fail('存档版本不兼容，请使用 v0.13.0 至 v0.15.2 导出的文件。');
+ if(f.version!==version||!['0.13.0','0.14.0','0.15.0','0.15.1','0.15.2','0.15.3',gameVersion].includes(f.gameVersion))fail('存档版本不兼容，请使用 v0.13.0 至 v0.16.0 导出的文件。');
  if(typeof f.exportedAt!=='string'||!Number.isFinite(Date.parse(f.exportedAt))||
    new Date(f.exportedAt).toISOString()!==f.exportedAt)fail('存档时间无效。');
  inspect(f.profile);
  if(checksum(f)!==f.checksum)fail('存档校验失败，文件可能已损坏或被改动。');
  validate(f.profile);
+ if(delf){importDelf(f.profile);validate(f.profile)}
  return {profile:f.profile,exportedAt:f.exportedAt}
 }
 root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
@@ -1119,6 +1137,7 @@ const toast=(txt)=>message('toast',txt);
 const deckName=()=>r.pos===0?'起始营地':G.cfg.biomes[r.tiles[r.pos].biome];
 // 署名：Codex（OpenAI）｜2026-12-24｜接入可移动内衬、路线印、试摆与 B 键，兼容原有冒险存档。
 const P=createPack(G);
+// 署名：Codex（OpenAI）｜2026-12-26｜货物委托的商人交付说明跟随本局语种。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 购书后可直接领悟，并从学习页返回原柜台的技能书架。
 // 署名：Codex（OpenAI）｜2026-12-25｜接入 v0.12.0 柜台、随行手册换招提示与独立试逛。
 // 署名：Codex（OpenAI）｜2026-12-25｜柜台、书架、交易账本、回访寻路与二次确认。嵌入冒险界面闭包。
@@ -1255,7 +1274,7 @@ const counter=((adventure)=>{
    return '<article class="mtReceipt"><div class="mtHead"><i class="mtArt">'+art(o)+'</i><div><small>'+title(o)+'</small><h3>'+o.name+'</h3></div></div>'+
      '<div class="mtDesc"><p>'+o.desc+'</p>'+extra+(comparison?'<p class="mtCompare">'+comparison+'</p>':'')+
      (o.blood?'<p class="mtWarn">黑市契约会扣除 12 点当前生命，护盾无法抵消。</p>':'')+
-     (o.kind==='ship'?'<p class="mtCompare">Deliver to the next new stall.　送至下一处新摊位。</p>':'')+'</div>'+
+     (o.kind==='ship'?'<p class="mtCompare">'+(r.band>=5?'Livrez au prochain nouvel étal.':'Deliver to the next new stall.')+'　送至下一处新摊位。</p>':'')+'</div>'+
      '<div class="mtTotal"><small>'+(isArmed?'确认后立即生效　':'')+(o.disabled?'':resources)+'</small>'+footer+'</div></article>'
  }
  function goods(m){
@@ -1334,6 +1353,7 @@ const counter=((adventure)=>{
 
 let editor=null;
 const collection=createCollection({run:()=>r,profile,G,P,icon,btn,main,dialog,close,pause,help,tools,save,sound,toast,hud,explore,result,view:()=>modalKey});
+// 署名：Codex（OpenAI）｜2026-12-26｜法语冒险使用法语货签和快件投递线索。
 // 署名：Codex（OpenAI）｜2026-12-25｜灯树与仪式、书屋、出发面板及远征中的服务窗口。嵌入 app.js，与主程序共用存档和弹窗。
 const V=FogServices,ST=FogStation,has=(id)=>ST.has(r,id),used=id=>ST.used(r,id);
 const sharedUI={profile,G,btn,icon,main,close,dialog,toast,save,view:()=>modalKey,run:()=>r};
@@ -1533,7 +1553,8 @@ function services(){
  if(s.escort==='arrived')post+=offer('车队抵达 · 领 12 金',()=>{s.escort='paid';r.gold+=12});
  if(s.loop?.includes(pos)&&!s.visits[pos])post+=offer('回环路牌 · 取 6 金',credit('C08',()=>{r.gold+=6;s.visits[pos]=true}));
  if(has('C12')&&pos>=1&&!s.used.C12){
-  if(!s.letter&&n<=5)for(const [key,en] of [['camp','campfire'],['cart','supply cart'],['tower','crystal tower']])post+=offer('Deliver to the '+en,()=>{s.letter=key});
+  if(!s.letter&&n<=5)for(const [key,en,fr] of [['camp','campfire','au feu de camp'],['cart','supply cart','au chariot de ravitaillement'],['tower','crystal tower','à la tour de cristal']])
+   post+=offer(r.band>=5?'Livrez '+fr:'Deliver to the '+en,()=>{s.letter=key});
   else if(s.letter&&(site?.kind===s.letter||pos===5))post+=offer('交付快件 · 领 1 券',credit('C12',()=>{r.rerolls++;s.letter=null}))
  }
  if(first?.courier&&pos===0)post+=offer('交信 · 领 18 金',()=>{first.courier=false;first.paid=true;r.gold+=18});
@@ -1550,7 +1571,7 @@ function services(){
  }
  if(parcel?.index===pos&&act===2&&first?.stored)post+=offer('跨幕寄存 · 12 金与 1 券',()=>{r.gold+=12;r.rerolls++;first.paid=true;first.stored=false});
  if(parcel?.index===pos&&parcel.paid&&has('C03')&&!parcel.tag){
-  const question=act===1?['Fragile','易碎品','冷藏品']:['Keep dry','冷藏品','保持干燥'];
+  const question=act===1?['Fragile','易碎品','冷藏品']:[r.band>=5?'Tenir au sec':'Keep dry','冷藏品','保持干燥'];
   post+=question.slice(1).map((v,i)=>offer(question[0]+' · '+v,()=>{parcel.tag=true;if(i===act-1){r.gold+=6;return '货签正确 · 金币 +6'}return question[0]+' · '+question[act]})).join('')
  }
  group('驿站',row(post)+(s.letter?text('送达地点 · '+siteInfo[s.letter][1]+'，第 5 格也可转交临时驿卒。'):'')+(s.escort==='active'?text('正在护送车队。快行将中断委托。'):''));
@@ -1722,7 +1743,7 @@ function openSaveHub(){
  ++saveView;importDraft=null;
  const backup=readBackup(),kind=window.FogPages?'网页版':'离线版';
  const tile=(iconName,title,note,action,disabled=false)=>btn(icon(iconName)+'<span><b>'+title+'</b><small>'+note+'</small></span>',action,'action saveTile',disabled?'disabled':'');
- dialog('saveHub','OUTPOST　/　'+kind+'　v0.15.2','存档管理',
+ dialog('saveHub','OUTPOST　/　'+kind+'　v0.16.0','存档管理',
    saveSummary(syncProfile(),'本机进度')+
    '<div class="saveTools">'+tile('download','导出存档','下载 JSON 文件','saveExport')+
    tile('upload','导入存档','先预览，再决定是否替换','saveImport',storageConflict)+'</div>'+
@@ -1743,7 +1764,7 @@ function exportSave(){
    const json=codec.stringify(syncProfile());
    codec.parse(json);
    const day=new Date(),two=n=>String(n).padStart(2,'0');
-   const filename='Fogbound-v0.15.2-'+day.getFullYear()+two(day.getMonth()+1)+two(day.getDate())+'-'+two(day.getHours())+two(day.getMinutes())+two(day.getSeconds())+'.json';
+   const filename='Fogbound-v0.16.0-'+day.getFullYear()+two(day.getMonth()+1)+two(day.getDate())+'-'+two(day.getHours())+two(day.getMinutes())+two(day.getSeconds())+'.json';
    const link=document.createElement('a');
    href=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}));
    link.download=filename;link.href=href;link.hidden=true;document.body.appendChild(link);
@@ -1845,7 +1866,7 @@ function canSailOld(run){
 }
 function seaLegacy(){
  if(!canSailOld(profile.run))return;
- practice=false;r=profile.run;level=r.level;expeditionBand=r.band??1;
+ practice=false;r=profile.run;level=r.level;r.band??=1;
  r.done=false;r.battle=null;Sea.init(r);r.sea.credited=profile.ledger[r.seed]||0;
  r.hp=Math.min(r.maxHp,r.hp+r.maxHp*.25);F.ensure(r);F.retreat(r);explore();
  if(!modalKey)seaChart()
@@ -2253,6 +2274,7 @@ function act(action,v,z){
 return {open,act};
 })();
 
+// 署名：Codex（OpenAI）｜2026-12-26｜失铃关栈在两种语言下共用答题反馈。
 // 署名：Codex（OpenAI）｜2026-12-25｜沿途纸签、会变化的图景与正式冒险中的失铃关栈。原关栈图集与事件故事沿用项目作者署名。
 function storySync(run){window.FogTales.sync(run)}
 function storyInfo(run,index){
@@ -2509,7 +2531,7 @@ const tideStories=(()=>{
     return quiz('bell-'+attempt,q=>q.loc==='room'&&!q.opened&&q.seq.join('')===order&&q.attempt===attempt,q=>{
      q.attempt++;
      if(order==='201'){q.opened=true;return '星、月、帆船。两短一长，旧铜匣的齿轮松开了。'}
-     q.seq=[];return '英语答对了，钟声的先后还不对。可以重排，不额外扣血。'
+     q.seq=[];return '单词答对了，钟声的先后还不对。可以重排，不额外扣血。'
     })
    }
    case 'box':if(p.opened){p.found=true;message.push('黄铜铃舌收进委托手记。绒布上的「槐」字说明了失主的名字。')}else message.push('锁孔是三道刻痕，前两道短，最后一道长。');break;
@@ -2583,20 +2605,23 @@ function learningHub(){
    '<p>普通怪每只 15% 掉书，后续宝箱 30% 附书。精英与首领三选一。灯树传承 '+s.tier+' / 3 阶。</p>'+
    '<div class="actions">'+(lessonBack===close?btn('返回','close')+main('查看招式录 · K','arts:field'):main('返回','close'))+'</div>',lessonBack,true)
 }
+// 署名：Codex（OpenAI）｜2026-12-26｜法语研习使用词头拼写、重音输入和带冠词的双语讲解。
 function lessonQuiz(id){
  const q=L.question(r,id,G);if(!q)return;
  readingId=id;
  const rec=r.learning.records[id],token=rec.token,a=FogArts.byId[id],w=G.rows.get(q.id);
- const mode={A:'选择中文释义',B:'选择对应的英文',C:'拼写英文原形'}[q.mode];
+ const fr=w.lang==='fr',pos=fr?FogFrench.pos(w):w.pos+'.';
+ const mode={A:'选择中文释义',B:fr?'选择对应的法语':'选择对应的英文',C:fr?'拼写法语词头':'拼写英文原形'}[q.mode];
  const options=q.mode==='C'?
-   '<p>'+spellingHint(w)+'</p><form class="mechForm" id="learnForm"><input id="learnInput" aria-label="拼写英文原形" placeholder="'+spellLengths(w)+'" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="48" required><button type="submit" class="action primary">提交</button></form>':
+   '<p>'+spellingHint(w)+'</p><form class="mechForm" id="learnForm"><input id="learnInput" aria-label="'+mode+'" lang="'+(fr?'fr':'en')+'" placeholder="'+spellLengths(w)+'" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="48" required><button type="submit" class="action primary">提交</button></form>'+(fr?FogFrench.keys():''):
    '<div class="mechOpts">'+q.options.map((v,i)=>btn('<kbd>'+(i+1)+'</kbd><span>'+v+'</span>','learnAnswer:'+token+':'+i,'action','aria-keyshortcuts="'+(i+1)+'"')).join('')+'</div>';
  dialog('learnQuiz',a.zone+'　/　F'+a.slot+'　/　'+rec.source,a.name,
    '<div class="lIntro"><b>'+mode+'</b>'+lessonBar(rec.done.length)+'</div>'+
-   '<h3 class="mechWord">'+q.stem+'<small>'+w.pos+'.</small></h3>'+options+
+   '<h3 class="mechWord">'+q.stem+'<small>'+pos+'</small></h3>'+options+
    '<p>'+(r.induction?'按 1–4 或点选答案。答错会显示释义，再试一次即可。':'答错保留进度，不扣血。退出后可从本题继续。')+'</p>',lessonBack);
  if(q.mode==='C'){
    $('learnForm').onsubmit=e=>{e.preventDefault();gradeScroll(token,$('learnInput').value)};
+   if(fr)FogFrench.bind($('learnInput'),$('panel'));
    $('learnInput').focus()
  }
  save()
@@ -2611,8 +2636,10 @@ function gradeScroll(token,value){
  const current=G.loadout(r);
  const auto=ans.complete&&k>=2&&current.locked?.[k]&&FogArts.equip(r,id);
  save();hud();sound(ans.complete?'open':ans.ok?'good':'bad');
+ const fr=w.lang==='fr',pos=fr?FogFrench.pos(w):w.pos+'.';
  const info='<div class="lIntro"><b>'+(ans.ok?'回答正确':r.induction?'再试一次 · 练习不扣血':'已加入错题本 · 不扣血')+'</b>'+lessonBar(n)+'</div>'+
-   '<div class="lWord"><strong>'+w.lemma+'</strong>'+FogVoice.buttons(w)+'<p>'+w.pos+'.　'+w.zh+'</p>'+(w.example?'<p>'+w.example+'</p>':'')+'</div>';
+   '<div class="lWord"><strong>'+(fr?w.display:w.lemma)+'</strong>'+FogVoice.buttons(w)+'<p>'+pos+'　'+w.zh+'</p>'+
+   (w.example?'<p>'+w.example+(fr&&w.exampleZh?'<br>'+w.exampleZh:'')+'</p>':'')+'</div>';
  const end=auto?'<p class="accent">已自动装入 F'+a.slot+'，下一场战斗就能用。</p>':'<p>F'+a.slot+' 当前为「'+current.names[k]+'」，保留原搭配也可稍后按 K 换招。</p>';
  const actions=ans.complete?(auto?main('完成','close'):btn('保留原搭配','close')+main('装入 F'+a.slot,'learnEquip:'+id)):btn('稍后继续','close')+main(ans.ok?'继续 · 第 '+(n+1)+' 题':'再试一次','learnNext:'+id);
  dialog('learnFeedback',a.zone+'　/　F'+a.slot,ans.complete?'领悟 · '+a.name:ans.ok?'记住了一个词':'再读一遍',info+(ans.complete?'<p>'+a.desc+'</p>'+end:'')+'<div class="actions">'+actions+'</div>',lessonBack)
@@ -2783,6 +2810,8 @@ function beaconArt(lit=false){
 }
 
 // 署名：Codex（OpenAI）｜2026-12-25｜雾灯初航实战课。使用战斗原有的题目、充能、格挡和伤害计算。
+// 署名：Codex（OpenAI）｜2026-12-26｜法语初航使用同一个 A1 词库生成战斗选择题和灯谜。
+const beaconFrench=new Map(data.words.filter(w=>w.band===5&&w.pos==='n').map(w=>[w.lemma,w]));
 const drillFight=(()=>{
  const words=['sea','wind','boat','island','light'];
  const phases=['轻击','防御','过载'];
@@ -2802,7 +2831,8 @@ const drillFight=(()=>{
    $('combat').classList.add('drillDuel')
  }
  function ask(){
-   const word=G.rows.get(words[b.ok%words.length]+'.n.01');
+   const i=b.ok%words.length;
+   const word=r.band===5?beaconFrench.get(['mer','vent','bateau','île','lumière'][i]):G.rows.get(words[i]+'.n.01');
    question=G.makeQ(word,1,'beacon|'+b.ok,b.ok===1||b.ok===3?'B':'A');
    b.q=question;b.input='';hinted=false
  }
@@ -2836,7 +2866,7 @@ const drillFight=(()=>{
    const w=G.rows.get(question.id);
    const head=$('question').querySelector('.qmeta');
    head.lastElementChild.remove();
-   head.insertAdjacentHTML('beforeend','<strong class="dfGloss">'+w.lemma+' · '+w.zh+'</strong>');
+   head.insertAdjacentHTML('beforeend','<strong class="dfGloss">'+showTerm(w)+' · '+w.zh+'</strong>');
    $('question').querySelectorAll('.opt')[question.options.indexOf(question.key)].classList.add('dfGuide')
  }
  function prompt(){
@@ -2885,6 +2915,7 @@ const drillFight=(()=>{
 })();
 
 // 署名：Codex（OpenAI）｜2026-12-25｜点亮雾灯。冒险与练习共用地图、书卷、战斗和词库，练习的数据仅在本关存在。
+// 署名：Codex（OpenAI）｜2026-12-26｜按新冒险语种切换灯谜与首航练习，法语教程使用基础词。
 const tutorial=(()=>{
  // 署名：Codex（OpenAI）｜2026-12-25｜首次到访高亮入口，单独记录已展示状态，不改冒险和教程通关记录。
  const bookId='B1-3',stamp=keyId+'-beacon-lit',welcomeKey=keyId+'-welcome-seen';
@@ -2926,7 +2957,7 @@ const tutorial=(()=>{
    $('stage').setAttribute('data-school','true');
    const temp={run:null,ledger:{},journal:{},job:'scout'};
    Crew.init(temp);FogStation.init(temp);FogAscent.init(temp);
-   r=G.start('beacon-15-'+seed(),1,1);r.induction=true;r.job='scout';r.school=0;r.hour=7.3;
+   r=G.start('beacon-15-'+seed(),1,frenchBand(profile.expeditionBand)?5:1);r.induction=true;r.job='scout';r.school=0;r.hour=7.3;
    Sea.init(r);FogAscent.start(temp,r);FogStation.start(temp,r);FogServices.init(r,temp);FogLearn.init(temp,r);
    explore()
  }
@@ -3046,18 +3077,18 @@ const tutorial=(()=>{
    r.battle=null;r.tiles[1].cleared=true;F.retreat(r);explore();sound('open')
  }
  function lantern(){
-   question??=G.makeQ(G.rows.get('lamp.n.01'),1,'beacon-last','B');
+   question??=G.makeQ(r.band===5?beaconFrench.get('lampe'):G.rows.get('lamp.n.01'),1,'beacon-last','B');
    const q=question;
    dialog('schoolLight','海岸雾灯　/　补全铭牌','雾灯上的字褪色了',
      '<p>还记得技能书的最后一个词吗？选出表示「灯」的单词。</p>'+
-     '<div class="beaconPlate">'+icon('bolt')+' FOG　<span>____</span></div>'+
+     '<div class="beaconPlate">'+icon('bolt')+(r.band===5?' <span>____</span> DE BRUME':' FOG　<span>____</span>')+'</div>'+
      '<div class="mechOpts">'+q.options.map((s,i)=>btn('<kbd>'+(i+1)+'</kbd><span>'+s+'</span>','schoolWord:'+i)).join('')+'</div>'+
      '<p id="beaconRecall" aria-live="polite">这里答错可以重试。正式冒险中，机关答错会扣除 4% 最大生命。</p>')
  }
  function light(i){
    if(modalKey!=='schoolLight'||!question)return;
    if(question.options[i]!==question.key){
-     sound('bad');$('beaconRecall').textContent='再试一次。lamp 是「灯」，和 fog 连起来就是「雾灯」。';
+     sound('bad');$('beaconRecall').textContent=r.band===5?'再试一次。lampe 是「灯」，lampe de brume 是「雾灯」。':'再试一次。lamp 是「灯」，和 fog 连起来就是「雾灯」。';
      $('beaconRecall').className='gold';return
    }
    completed=true;r.tiles[1].field.site.lit=true;drawField(0);
@@ -3066,7 +3097,7 @@ const tutorial=(()=>{
    const back=profile.run&&!profile.run.done;
    dialog('schoolDone','新手教程完成　/　06 · 06','雾灯亮了，小船到家了',
      '<div class="beaconArt">'+beaconArt(true)+'</div>'+
-     '<div class="beaconVocab"><b>lamp</b><span>灯　·　fog lamp　雾灯</span>'+FogVoice.buttons(G.rows.get('lamp.n.01'))+'</div>'+
+     '<div class="beaconVocab">'+(r.band===5?'<b>une lampe</b><span>灯　·　lampe de brume　雾灯</span>':'<b>lamp</b><span>灯　·　fog lamp　雾灯</span>')+FogVoice.buttons(G.rows.get(question.id))+'</div>'+
      '<p>你在'+G.cfg.biomes[r.tiles[1].biome]+'挡下了攻击，又用三点充能使出过载。正式冒险的敌人会持续读条，战斗答错也会扣血。</p>'+
      '<p class="beaconFine">'+(back?'原来的冒险仍在雾境之门等你。':'正式出发后记得开首箱。按 L 研习，按 K 换招。')+' 练习中的书卷和奖励留在这里。</p>'+
      '<div class="actions">'+btn('返回哨站','schoolLeave')+main((back?'继续原冒险':'准备正式出发')+icon('arrow'),'schoolPortal')+'</div>',()=>leave())
@@ -3171,21 +3202,31 @@ function research(){
  editor=packEditor({root:$('kit'),run:dummy,G,P,icon,sound,save:()=>{},names,relicNames,fmt,refresh:()=>{},lab:true});
 }
 // 署名：Codex（OpenAI）｜2026-12-25｜出发、试炼独立选级，词典与错词图鉴分级检索、分页和复习。
-const grades=['全部','初中','高中','四六级','雅思'];
-const gradeCounts=grades.map((_,i)=>i?data.words.filter(w=>w.band===i).length:data.words.length);
-const gradeOf=n=>Number.isInteger(n)&&n>=1&&n<=4?n:1;
-const gradeName=n=>n?n+' 级 · '+grades[n]:'原版';
-let expeditionBand=gradeOf(profile.expeditionBand),trialBand=gradeOf(profile.trialBand);
-function selectGrade(trial){
- const current=trial?trialBand:expeditionBand;
- return '<div class="gradeTitle"><b>词库等级</b><span>'+gradeName(current)+'　'+gradeCounts[current].toLocaleString('zh-CN')+' 词</span></div>'+
-   '<div class="gradeRow">'+grades.slice(1).map((g,i)=>btn((i+1)+' '+g,'band:'+(i+1),'gradeBtn','aria-pressed="'+(i+1===current)+'"')).join('')+'</div>'+
-   '<div class="gradeTitle"><b>冒险难度</b><span>第 '+level+' 档 / 10</span></div>'
+// 署名：Codex（OpenAI）｜2026-12-25｜冒险直接使用书屋设置，试炼场仍可独立选词。
+const grades=['全部',...window.FogWordBooks.slice(1)];
+const gradeCounts=Array(grades.length).fill(0);
+for(const w of data.words)gradeCounts[w.band]++;
+const gradeOf=n=>Number.isInteger(n)&&n>0&&n<grades.length?n:1;
+// 署名：Codex（OpenAI）｜2026-12-26｜英语与 DELF 共用书屋、图鉴和战斗，查词可省略重音，作答保留标准拼写。
+const frenchBand=n=>n>=5&&n<grades.length;
+const gradeName=n=>frenchBand(n)?grades[n]:n?n+' 级 · '+grades[n]:'原版';
+const gradeTab=i=>frenchBand(i)?grades[i]:(i?i+' ':'')+grades[i];
+const isFrench=w=>w?.lang==='fr';
+const showTerm=w=>isFrench(w)?w.display:w.lemma;
+const showPos=w=>isFrench(w)?FogFrench.pos(w):w.pos+'.';
+const showExample=w=>w.example+(w.exampleZh?'　'+w.exampleZh:'');
+const languageName=w=>isFrench(w)?'法语':'英文';
+const quizLabel=(w,mode)=>({A:isFrench(w)?'法选中':'英选中',B:isFrench(w)?'中选法':'中选英',C:isFrench(w)?'拼写词头':'拼写原形'})[mode];
+let trialBand=gradeOf(profile.trialBand);
+function trialBooks(){
+ return '<div class="gradeTitle"><b>试炼词书</b><span>'+gradeName(trialBand)+'　'+gradeCounts[trialBand].toLocaleString('zh-CN')+' 词</span></div>'+
+   '<div class="gradeRow trialBooks">'+grades.slice(1).map((g,i)=>btn(gradeTab(i+1),'band:'+(i+1),'gradeBtn','aria-pressed="'+(i+1===trialBand)+'"')).join('')+'</div>'
 }
 const spellLengths=w=>[...new Set(w.accept.map(s=>s.length))].join(' / ')+' 个字母';
-const spellingHint=w=>w.cloze||'首字母 '+w.lemma[0]+'　·　'+spellLengths(w)+'，请输入完整单词。';
-const dictionary=[...data.words].sort((a,b)=>a.lemma.localeCompare(b.lemma,'en'));
-const searchKey=w=>G.norm([w.lemma,w.zh,...(w.accept||[])].join(' '));
+const spellingHint=w=>isFrench(w)?(w.cloze||'首字母 '+w.lemma[0]+'　·　'+spellLengths(w))+'　只写词头，保留重音。':w.cloze||'首字母 '+w.lemma[0]+'　·　'+spellLengths(w)+'，请输入完整单词。';
+const dictionary=[...data.words].sort((a,b)=>a.lemma.localeCompare(b.lemma,'fr'));
+const searchNorm=s=>G.norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/g,'oe').replace(/æ/g,'ae');
+const searchKey=w=>searchNorm([w.lemma,w.display,w.theme,w.zh,...(w.accept||[])].join(' '));
 const searchKeys=new Map(dictionary.map(w=>[w.id,searchKey(w)]));
 function library(){browseWords(false)}
 function book(){browseWords(true)}
@@ -3197,18 +3238,18 @@ function browseWords(journal){
  const pageSize=24;
  dialog(journal?'book':'words','FIELD NOTES',journal?'错词图鉴':'探险词典',
    btn(icon('book')+' 每日背词','study','indexChip')+
-   (journal?'<p>记录 '+all.length+' 个词　·　可用晶砂 '+crystalBalance()+'　·　历史获得 '+crystalsEarned()+'</p>':'<p>分级参考中学、大学英语四六级及雅思备考资料。释义待审校。</p>')+
-   '<div class="gradeRow catalogGrades">'+grades.map((g,i)=>'<button type="button" class="gradeBtn" id="gradeFilter'+i+'">'+(i?i+' ':'')+g+'</button>').join('')+'</div>'+
-   '<input class="vocabFind" id="findWord" type="search" placeholder="输入英文或中文" aria-label="查找词条">'+
+   (journal?'<p>记录 '+all.length+' 个词　·　可用晶砂 '+crystalBalance()+'　·　历史获得 '+crystalsEarned()+'</p>':'<p>英语与 DELF 法语备考选编，释义待审校。法语查词可省略重音。</p>')+
+   '<div class="gradeRow catalogGrades">'+grades.map((g,i)=>'<button type="button" class="gradeBtn" id="gradeFilter'+i+'">'+gradeTab(i)+'</button>').join('')+'</div>'+
+   '<input class="vocabFind" id="findWord" type="search" placeholder="输入英语、法语、中文或法语主题" aria-label="查找词条">'+
    '<div class="list" id="allWords"></div>'+
    '<div class="wordPages"><button class="mBtn" id="prevWords">上一页</button><span id="wordCount" aria-live="polite"></span><button class="mBtn" id="nextWords">下一页</button></div>'+
    '<div class="actions" id="browserActions"></div>');
  function entry(w){
    const rec=journal?profile.journal[w.id]:null;
    const variants=(w.accept||[]).filter(s=>G.norm(s)!==G.norm(w.lemma));
-   return '<div class="word"><div><b class="accent">'+w.lemma+'</b>　'+w.pos+'. '+w.zh+
-     '<small>'+gradeName(w.band)+(variants.length?'　·　也可拼作 '+variants.join(' / '):'')+(w.example?'　·　'+w.example:'')+'</small>'+
-     (rec?'<small>英选中 '+(rec.by?.A||0)+'　中选英 '+(rec.by?.B||0)+'　拼写 '+(rec.by?.C||0)+'</small>':'')+
+   return '<div class="word"><div><b class="accent" lang="'+(isFrench(w)?'fr':'en')+'">'+showTerm(w)+'</b>　'+showPos(w)+' '+w.zh+
+     '<small>'+gradeName(w.band)+(w.theme?'　·　'+w.theme:'')+(variants.length?'　·　也可拼作 '+variants.join(' / '):'')+(w.example?'　·　'+showExample(w):'')+'</small>'+
+     (rec?'<small>'+quizLabel(w,'A')+' '+(rec.by?.A||0)+'　'+quizLabel(w,'B')+' '+(rec.by?.B||0)+'　拼写 '+(rec.by?.C||0)+'</small>':'')+
      '</div>'+FogVoice.buttons(w)+(rec?btn(rec.reviewed?'复习过':'练习','review:'+w.id,'mBtn'):'')+'</div>'
  }
  function draw(){
@@ -3224,7 +3265,7 @@ function browseWords(journal){
        (reviewSet.length?main('练习 '+reviewSet.length+' 词','reviewFive'):''):btn('错词图鉴','book')+main('返回哨站','close')
  }
  function filter(){
-   const term=G.norm($('findWord').value);
+   const term=searchNorm($('findWord').value);
    results=all.filter(w=>(!band||w.band===band)&&(!term||(searchKeys.get(w.id)||searchKey(w)).includes(term)));
    grades.forEach((_,i)=>$('gradeFilter'+i).setAttribute('aria-pressed',String(band===i)));
    page=0;draw()
@@ -3334,13 +3375,14 @@ function upgrade(id){
 function help(){
  dialog('help','FIELD GUIDE','冒险指南',`
  <h3>哨站灯火</h3><p>从灯树点亮常驻设施，用晶砂解锁服务。出发时最多带两项，需来自不同设施。进入新区后点右上角「随行」查看手册、委托、巡商和工匠。已开始的冒险保留出发时的配置。</p>
- <p>背单词可独立使用。先练到期词再学新词。点击英、美发音会在线查询当前单词，缺少匹配录音时尝试同口音的系统合成。词典入口会打开剑桥发音页。</p>
- <p>新档从难度 1 开始，在正式冒险中击败双生风隼后解锁下一档。试炼不计首胜。四级词库从一开始均可选。</p>
+ <p>背单词可独立使用。先练到期词再学新词。英语支持英式和美式发音。法语用设备的法语语音朗读，可选常速或慢速。</p>
+ <p>新档从难度 1 开始，在正式冒险中击败双生风隼后解锁下一档。试炼不计首胜。所有词书默认开放。</p>
  <h3>01　从哨站出发</h3><p>WASD 或方向键走动，靠近后按 E。点设施和浮标也能自动走近。在哨站从北侧传送门出发，工坊可升级并试摆遗物，篝火可选专长，东侧有试炼场和书屋。</p>
- <p>冒险和试炼可分别选择初中、高中、四六级或雅思词库。每场锁定 25 个同级词，机关也使用本次冒险所选等级。冒险难度的十个档位调整战斗强度与题型比例，可自由搭配词库等级。书屋的「全部词条」支持按等级、英文或中文查词。</p>
+ <p>在「背单词」或「探险书屋」点「切换词书」，选择英语或法语 DELF A1 至 B2。新冒险默认跟随每日背词，也可以在「新冒险」页单独指定词书。继续冒险沿用原书，试炼场可独立选书。</p>
+ <p>战斗每场锁定 25 个词。冒险难度决定战斗强度和题型比例，书屋的「巩固题型」从下一组背词开始生效。错词图鉴的「全部词条」可以按词书、词头、中文或主题查词。法语查词时可省略重音，例如 ecole 可找到 une école。</p>
  <p>进入野外先开宝箱。走到任一条尚有迷雾的边，按 E 或点击驱雾浮标，从三个群系中选一个。完成最新区域任务后再次获得核心，可以走回任何旧区域，向其他方向开路。按 M 查看地图或寻路到边缘。每三次驱雾获得一枚路线印。</p>
  <p>带书本标记的机关每次操作都要答一题。答对才执行，答错固定扣最大生命的 4%，不受难度、护盾或遗物影响，生命归零会结束本局。题目出现时探索暂停，取消不扣血，重新打开仍是原题。读线索和领取补给无需答题。</p>
- <h3>02　识词充能，手动出招</h3><p>数字 1–4 选答案，拼写时输入完整英文并按回车。答对得 1 点，上限 5。点技能或按 F1–F5 施放。敌招到期前 3 秒内举盾。多目标点血条或按 Tab 切换。</p>
+ <h3>02　识词充能，手动出招</h3><p>数字 1–4 选答案，拼写后按回车。法语只写词头，保留重音，例如 une école 填 école。答对得 1 点，上限 5。点技能或按 F1–F5 施放。敌招到期前 3 秒内举盾。多目标点血条或按 Tab 切换。</p>
   <p>新冒险只带 F1 轻击和 F2 防御。领悟对应招式后才能用 F3–F5。过载需要至少 3 点充能，消耗全部充能，每点打 10 伤害。再用一次其他技能后即可重新释放。急救每战限用一次。</p>
   <p>在试炼场点「搭配技能」，可替换 F2 的盾和 F3 的攻击。试试用回声盾挡下整次伤害再放潮汐。结束后点「同题换装」能用相同的题序再挑战，冒险中的技能不受影响。</p>
  <h3>03　失误与复习</h3><p>战斗中答错直接扣最大生命的 5%–9.5%，可致死，护盾无法抵挡。每战固定 25 词，第二轮先出本战仍答错的词。在错词图鉴中可以自由复习。Esc 暂停。</p>
@@ -3473,6 +3515,7 @@ function help(){
     `<svg class="artSeal" viewBox="0 0 64 64" width="64" height="64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${symbols.get(zone) || compass}</svg>`;
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-26｜159 条招式录寄语接入法语，按冒险和试炼选择切换，支持略去重音查找。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 招式录按单招领悟，接入待学书卷、锁定图鉴与首领秘技。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.12.0 招式录支持跨区购书、手册替换提示、预约遭遇状态恢复。
 // 署名：Codex（OpenAI）｜2026-12-25｜地方招式索引、出发选修、战前搭配、试炼和战中提示。
@@ -3480,6 +3523,168 @@ const Arts=window.FogArts,trialArts=Array(5).fill(null),startArts=trialArts.slic
 const artIcons=['sword','shield','bolt','plus','signal'];
 const inkColors=['#87e8be','#9fe4f9','#ffae8b','#ffe993','#c2ecc9','#94dff1','#d1baff','#ffa67a',
  '#b4f5db','#7bdbeb','#ffbea4','#ffaf81','#b1d1ff','#ffda88','#c9bcff','#a3f1f3','#ffe099'];
+// 法语DELF/游戏/招式法语.txt 由原寄语及释义匹配至招式编号，列表排序不影响译文。
+const delfArtLines=Object.freeze({
+ "B1-1": "Frappez à la porte et attendez.",
+ "B1-2": "Écoutez le deuxième coup de cloche.",
+ "B1-3": "Le sol bourdonne sous vos pieds.",
+ "B1-4": "Gardez la plaie au sec.",
+ "B1-5": "Toujours pas de réponse.",
+ "B1-6": "Renvoyez le colis.",
+ "B1-7": "Gardez-en un peu pour l’hiver.",
+ "B1-8": "Jouez ensemble quand vous serez prêts.",
+ "B2-1": "Passez de l’autre côté.",
+ "B2-2": "Prenez le chemin le plus long.",
+ "B2-3": "Attendez la marée basse.",
+ "B2-4": "Buvez à petites gorgées.",
+ "B2-5": "Défaites le nœud.",
+ "B2-6": "Gardez-en un grain en réserve.",
+ "B2-7": "Traversez le pont maintenant !",
+ "B2-8": "Ouvrez les deux écluses en même temps !",
+ "B3-1": "Appuyez tant que l’argile est molle.",
+ "B3-2": "Soutenez la poutre.",
+ "B3-3": "Trouvez la brique creuse.",
+ "B3-4": "Assemblez les morceaux.",
+ "B3-5": "Je retire ce que je viens de dire.",
+ "B3-6": "Arrêtez après le deuxième coup de pelle.",
+ "B3-7": "Vérifiez le solde.",
+ "B3-8": "Tournez la bouche d’aération vers vous.",
+ "B4-1": "Coupez ce fil.",
+ "B4-2": "Observez le reflet dans l’eau.",
+ "B4-3": "Raccourcissez la mèche.",
+ "B4-4": "Laissez une lampe pour moi.",
+ "B4-5": "Faites attendre le bac !",
+ "B4-6": "Apportez votre propre bouteille.",
+ "B4-7": "Tirez sur le cordon de la lampe.",
+ "B4-8": "Allumez les lampes dans l’ordre.",
+ "B5-1": "Attendez le deuxième temps pour couper.",
+ "B5-2": "Regardez les plumes de sa queue.",
+ "B5-3": "Attendez la rafale.",
+ "B5-4": "Orientez les deux voiles vers le nord.",
+ "B5-5": "Suivez le sillage.",
+ "B5-6": "Faites la couture à l’abri du vent.",
+ "B5-7": "Attachez les deux manches ensemble.",
+ "B5-8": "C’est l’heure de la pause !",
+ "B6-1": "Cette caisse est-elle vide ?",
+ "B6-2": "Recomptez la cargaison de la première cale.",
+ "B6-3": "Signez ici pour accuser réception.",
+ "B6-4": "Libérez la marchandise.",
+ "B6-5": "Échangez les positions des deux conteneurs.",
+ "B6-6": "Ne bougez pas ce bras.",
+ "B6-7": "Le poste à quai est encore occupé.",
+ "B6-8": "Vérifiez l’orthographe sur le document.",
+ "B7-1": "Retracez le trait en sens inverse.",
+ "B7-2": "Laissez une lampe allumée.",
+ "B7-3": "Placez-vous derrière le reflet.",
+ "B7-4": "Tenez fermement le miroir.",
+ "B7-5": "Visez la fente.",
+ "B7-6": "Divisez le faisceau en deux.",
+ "B7-7": "Assemblez les deux pièces.",
+ "B7-8": "Désactivez les reflets.",
+ "B8-1": "Faites passer le charbon.",
+ "B8-2": "Retirez le rivet desserré.",
+ "B8-3": "Arrêtez-vous à la deuxième graduation.",
+ "B8-4": "Laissez sortir le reste de la vapeur.",
+ "B8-5": "Brisez le sceau.",
+ "B8-6": "Ouvrez les trois vannes.",
+ "B8-7": "Réchauffez-vous les mains.",
+ "B8-8": "Gardons la première version.",
+ "W1-1": "Regardez derrière le poteau.",
+ "W1-2": "Ramenez la lampe.",
+ "W1-3": "Surveillez l’ombre.",
+ "W1-4": "Remplissez la lampe d’huile avant la nuit.",
+ "W1-5": "Alignez les trois lampes.",
+ "W1-6": "Reprenez l’ancien chemin.",
+ "W1-7": "Gardez le couvercle.",
+ "W1-8": "Frappez une fois, puis sifflez.",
+ "W2-1": "Quelle est la profondeur de l’eau ici ?",
+ "W2-2": "Enfoncez le burin !",
+ "W2-3": "Restez baissé jusqu’à la fin de l’écho.",
+ "W2-4": "Bloquez le treuil.",
+ "W2-5": "L’écoutille est au-dessus de l’eau.",
+ "W2-6": "Faites descendre la cloche.",
+ "W2-7": "La trousse est restée au sec.",
+ "W2-8": "Ralentissez dans le brouillard.",
+ "W3-1": "Suivez la manche qui flotte.",
+ "W3-2": "Attrapez celui de devant avec le crochet.",
+ "W3-3": "Les deux rafales vont se rejoindre.",
+ "W3-4": "Prenez appui au dernier moment.",
+ "W3-5": "Ce côté vers le haut.",
+ "W3-6": "Attention à l’autre panier.",
+ "W3-7": "Serrez bien le nœud.",
+ "W3-8": "Vol interdit au-delà de ce point.",
+ "W4-1": "Reliez les wagonnets deux par deux.",
+ "W4-2": "Prenez la voie latérale.",
+ "W4-3": "Envoyez le wagonnet à la fonderie.",
+ "W4-4": "Retournez le wagonnet vide.",
+ "W4-5": "Où sont les freins ?",
+ "W4-6": "Visez le joint.",
+ "W4-7": "Tirez sur la corde pour appeler au secours.",
+ "W4-8": "Déviez le wagonnet vers la droite.",
+ "W5-1": "Suivez le contour.",
+ "W5-2": "Frappez au même endroit.",
+ "W5-3": "Alignez les lettres.",
+ "W5-4": "Inclinez un peu le miroir.",
+ "W5-5": "Maintenez la pression.",
+ "W5-6": "Épelez ce mot pour moi.",
+ "W5-7": "Lisez à l’envers.",
+ "W5-8": "Emprisonnez la lumière à l’intérieur.",
+ "W6-1": "Combien coûte la traversée ?",
+ "W6-2": "Surveillez la grande aiguille.",
+ "W6-3": "Déchargez d’abord la balance.",
+ "W6-4": "Il ne reste qu’un bateau.",
+ "W6-5": "Échangez le reste contre des outils.",
+ "W6-6": "Gardez la cape de pluie et le chapeau.",
+ "W6-7": "Vous avez oublié votre monnaie !",
+ "W6-8": "Dernier bac de la soirée !",
+ "W7-1": "Pas le temps de tourner la page.",
+ "W7-2": "Deux temps d’avance.",
+ "W7-3": "Remontez le mécanisme une fois de plus.",
+ "W7-4": "Frappez quand le balancier s’éloigne.",
+ "W7-5": "Le véhicule est arrivé en avance.",
+ "W7-6": "Juste à temps !",
+ "W7-7": "Attendez un tic.",
+ "W7-8": "Ralentissez l’horloge qui avance.",
+ "W8-1": "Essuyez le sel sur le miroir.",
+ "W8-2": "Cachez-vous derrière la voile.",
+ "W8-3": "Encore un véhicule !",
+ "W8-4": "Sonnez la cloche du retour.",
+ "W8-5": "La lampe est encore allumée.",
+ "W8-6": "Indiquez le chemin du retour.",
+ "W8-7": "Écoutez le bruit de la chaîne de l’ancre.",
+ "W8-8": "Rendez-moi mon temps.",
+ "B1-9": "Frappez, parez, frappez.",
+ "B2-9": "Tirez au changement de marée.",
+ "B3-9": "Quel four est le plus chaud ?",
+ "B4-9": "Gardez les quatre lampes allumées.",
+ "B5-9": "Inversez le sens des pales.",
+ "B6-9": "Trois originaux, une seule livraison.",
+ "B7-9": "Inversez l’ordre.",
+ "B8-9": "Battez le fer pendant qu’il est chaud.",
+ "W1-9": "Balayez encore le chemin.",
+ "W2-9": "Faut-il soulever le panneau de cale ou sonner la cloche ?",
+ "W3-9": "Échangez vos points de chute.",
+ "W4-9": "Comptez les déclics.",
+ "W5-9": "Ajoutez la moitié manquante.",
+ "W6-9": "Laissez une lumière sur l’autre rive.",
+ "W7-9": "Le prochain coup de cloche sera en retard.",
+ "W8-9": "Qu’avez-vous rapporté ?",
+ "X1-1": "La grille se referme brusquement.",
+ "X1-2": "Coupez la chaîne et libérez le navire.",
+ "X1-3": "Gardez la vieille carapace une nuit de plus.",
+ "X2-1": "Deux ailes projettent une seule ombre.",
+ "X2-2": "Repliez les ailes avant de plonger.",
+ "X2-3": "Le long cri apaise le vent.",
+ "X3-1": "Fermez le four pour garder la chaleur.",
+ "X3-2": "Chaque étincelle alourdit le marteau.",
+ "X3-3": "Le feu brûle toute la nuit.",
+ "X4-1": "Frappez avant que la cloche ne sonne.",
+ "X4-2": "Reculez l’horloge de quinze minutes.",
+ "X4-3": "Les deux aiguilles se sont arrêtées.",
+ "X5-1": "Le troisième appel réveille le port.",
+ "X5-2": "L’île monte à chaque respiration.",
+ "X5-3": "Ramez pendant que la baleine dort."
+});
 const folioArts=[...Arts.list,...Arts.bossList],folioBosses=[...new Set(Arts.bossList.map(a=>a.boss))];
 const artPlaces=[
  ['林心共鸣树','轻击、举盾、再轻击。把第三声留给树根。',[9,2,3]],
@@ -3605,11 +3810,14 @@ function folioStudy(f){
 }
 function renderArts(scrollList=0,focusInput=false){
  const f=folio,{where,trial,start,learning,zone,slot,ids,known}=f;
- const query=f.q.trim().toLowerCase(),boss=zone===16,world=zone>=8&&!boss,begin=world?8:0;
+ const fr=(where==='trial'||where==='kit'?trialBand:trial||start?profile.expeditionBand:r.band)>=5;
+ const phrase=a=>fr&&delfArtLines[a.id]||a.en;
+ const normalize=t=>fr?t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/g,'oe').replace(/’/g,"'"):t.toLowerCase();
+ const query=normalize(f.q.trim()),boss=zone===16,world=zone>=8&&!boss,begin=world?8:0;
  const ready=a=>folioReady(f,a);
  const results=folioArts.filter(a=>{
    if(slot&&slot!==a.slot||known&&!ready(a))return false;
-   if(query)return [a.zone,G.enemies[a.boss],a.name,a.story,a.en,a.zh,a.desc,a.id].join(' ').toLowerCase().includes(query);
+   if(query)return normalize([a.zone,G.enemies[a.boss],a.name,a.story,phrase(a),a.zh,a.desc,a.id].join(' ')).includes(query);
    return known||(boss?a.boss===f.boss:a.index===zone)
  });
  results.sort((a,b)=>a.index-b.index||Number(b.special)-Number(a.special)||a.slot-b.slot);
@@ -3657,7 +3865,7 @@ function renderArts(scrollList=0,focusInput=false){
    <div class="abKind"><strong>F${s.slot} · ${Arts.base[s.slot-1]}　◆ ${Arts.price[s.slot-1]}</strong>　${s.cost}</div>
    <p class="abRule"><b>${s.trigger}</b>，${s.outcome}。</p>
    <p class="abLore">${s.story}</p>
-   <div class="abEn"><strong lang="en">${s.en}</strong><span>${s.zh}</span></div>
+   <div class="abEn"><strong lang="${fr?'fr':'en'}">${phrase(s)}</strong><span>${s.zh}</span></div>
    <div class="abEquip">${manage(s)}</div>
   </article>`:'<article class="abDetail"><p>'+(known&&!learning.known.length?'还未领悟招式。进入学习中心，选一本书开始。':'换个词，或清除筛选再查。')+'</p></article>';
  const slots=Arts.base.map((name,k)=>btn(`<span>F${k+1}</span><b>${artName(where,k)}</b>`,'artSlot:'+(k+1),'abEquipped',
@@ -3668,7 +3876,7 @@ function renderArts(scrollList=0,focusInput=false){
    active?'装入时卸下同栏手册「'+artName(where,s.slot-1)+'」，可在随行中换回。':
    learning?'同栏只能装备一招。F3 至 F5 卸下后会空置，可随时换回。':'驱雾习得当地九招。购书可提前学一招，同栏互斥。';
  const label=known?'已领悟':query?'全录检索':boss?G.enemies[f.boss]:Arts.zones[zone];
- $('folio').innerHTML=`${folioStudy(f)}<div class="abBar"><div>${segments}</div><label>${icon('search')}<input id="artSearch" type="search" maxlength="32" placeholder="搜招式、效果或英文" aria-label="搜索招式、效果或英文"></label></div>
+ $('folio').innerHTML=`${folioStudy(f)}<div class="abBar"><div>${segments}</div><label>${icon('search')}<input id="artSearch" type="search" maxlength="32" placeholder="搜招式、效果或${fr?'法文':'英文'}" aria-label="搜索招式、效果或${fr?'法文':'英文'}"></label></div>
  ${zones?'<div class="abZones'+(boss?' abBosses':'')+'">'+zones+'</div>':''}
  <div class="abPage" style="--tone:${tone}"><div class="abLeft"><small>${label}　·　${results.length} 招${slot?'　/　F'+slot:''}</small><div id="abRows">${row||'<small>没有符合条件的招式</small>'}</div></div>${rule}
  <aside class="abRoute"><small>${secret?'秘技　/　'+location:'推荐连招　/　'+place}</small>
@@ -3911,13 +4119,15 @@ function trialList(){
 function setup(trial){
  const max=FogAscent.max(profile);level=Math.min(level,max);
  const d=levels[level-1],l=levels.map(e=>btn(e.level+(e.level>max?'<i aria-hidden="true"></i>':''),'level:'+e.level,'level'+(level===e.level?' sel':''),e.level>max?'disabled aria-label="需通关难度 '+(e.level-1)+' 后解锁"':'')).join('');
- dialog(trial?'trial':'new',trial?'TRAINING GROUNDS':'EXPEDITION  /  01',trial?'选择试炼对手':'选择词库与难度',`
+ dialog(trial?'trial':'new',trial?'TRAINING GROUNDS':'EXPEDITION  /  01',trial?'选择试炼对手':'出发准备',`
  ${trial?trialList():tutorial.link()+seaArchive()}
- ${selectGrade(trial)}<div class="levels">${l}</div>
+ ${trial?trialBooks():''}
+ <div class="gradeTitle"><b>冒险难度</b><span>第 ${level} 档 / 10</span></div>
+ <div class="levels">${l}</div>
  ${ascentInfo(trial)}
  <div class="departureChoices">${artButton(trial?'trial':'new')}${!trial?btn(icon('diamond')+'<span>出发服务　'+station.summary()+'</span>'+icon('arrow'),'stationTree','action contract'):''}</div>
  <div class="note"><div class="statrow"><div><small>战斗答错扣最大生命</small><b>${d.wrongPercent}%</b></div><div><small>拼写题</small><b>${d.ABC[2]}%</b></div><div><small>敌人生命</small><b>×${d.hp.toFixed(2)}</b></div></div>
- <p>英选中 ${d.ABC[0]}%　·　中选英 ${d.ABC[1]}%　·　敌人伤害 ×${d.damage.toFixed(2)}</p></div>
+ <p>${frenchBand(trial?trialBand:profile.expeditionBand)?'法选中':'英选中'} ${d.ABC[0]}%　·　${frenchBand(trial?trialBand:profile.expeditionBand)?'中选法':'中选英'} ${d.ABC[1]}%　·　敌人伤害 ×${d.damage.toFixed(2)}</p></div>
   ${trial?btn(icon('shield')+'搭配技能 <span>F2　'+artName('trial',1)+'　 /　 F3　'+artName('trial',2)+'</span>'+icon('arrow'),'trainingKit','action kitChoice'):''}
   <p>${trial?jobs[profile.job].name+'参加试炼 · 独立选择词库，试炼不计入招募。':'初始仅有轻击和防御。开营地宝箱得 F3 技能书，按 L 答对 3 题领悟。五幕共 30 格，第 12 格可回营。'+(profile.nextLesson?' 本局可在研习页领取吞雾鲸传承。':'')}</p>
  ${!trial?btn(portrait(profile.job)+'<span><b>'+jobs[profile.job].title+' · '+jobs[profile.job].name+'</b><small>'+jobs[profile.job].desc+'</small></span><strong>换人 '+icon('arrow')+'</strong>','roster','action selectedMember'):''}
@@ -3927,10 +4137,10 @@ function setup(trial){
 function start(trial){
   if(level>FogAscent.max(profile)||!levels[level-1])return;
   practice=trial;
-  r=G.start(trial?trialSeed:seed(),level,trial?trialBand:expeditionBand);
+  r=G.start(trial?trialSeed:seed(),level,trial?trialBand:gradeOf(profile.expeditionBand));
   r.school=initialSchool;r.arts=(trial?trialArts:startArts).slice();
-  if(trial){profile.trialBand=trialBand;save()}else profile.expeditionBand=expeditionBand;
- if(trial){
+  if(trial){
+    profile.trialBand=trialBand;save();
     r.training={...training};FogAscent.start(profile,r);r.job=profile.job;r.hp=r.maxHp=100-(r.job==='mechanic'?6:r.job==='watcher'?5:0);
    // 署名：Codex（OpenAI）｜2026-12-24｜试炼场可独立验证三种怪物同场作战。
    const t=r.tiles[0];t.cleared=false;
@@ -3950,7 +4160,7 @@ function start(trial){
  }
 }
 function resume(){
- practice=false;r=profile.run;Sea.init(r);seaSync(r);level=r.level;r.band??=1;expeditionBand=r.band;
+ practice=false;r=profile.run;Sea.init(r);seaSync(r);level=r.level;r.band??=1;
  if(r.battle){r.battle.gearFx??={};r.battle.relicFx??={};r.battle.strongSeal??=!!r.lit?.strong;A.ensure(r);combat();if(r.battle.over)result();else pause();return}
  explore();
  if(!modalKey&&r.mechanism){
@@ -4332,19 +4542,20 @@ function mechanismPrompt(state){
  const side=state===seaPaper,point=side?null:task.points.find(p=>p.id===id);
  const label=side?'机关操作 · '+Sea.zone(r).name:task.type==='tide'?tideLabel(point):point.label||tasks[task.type].label;
  const w=G.rows.get(q.id),spell=q.mode==='C',cost=G.mechanismLoss(r),fatal=r.hp<=cost;
- const mode={A:'选择中文释义',B:'选择对应的英文',C:'拼写英文原形'}[q.mode];
+ const mode={A:'选择中文释义',B:'选择对应的'+languageName(w),C:isFrench(w)?'拼写法语词头':'拼写英文原形'}[q.mode];
  const options=spell?
-   `<p>${spellingHint(w)}</p><form class="mechForm" id="mechForm"><input id="mechInput" aria-label="拼写英文原形" placeholder="${spellLengths(w)}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off" maxlength="48" required><button type="submit" class="action primary">提交</button></form>`:
+   `<p>${spellingHint(w)}</p><form class="mechForm" id="mechForm"><input id="mechInput" aria-label="${mode}" lang="${isFrench(w)?'fr':'en'}" placeholder="${spellLengths(w)}" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off" maxlength="48" required><button type="submit" class="action primary">提交</button></form>${isFrench(w)?FogFrench.keys():''}`:
    `<div class="mechOpts">${q.options.map((s,i)=>btn('<kbd>'+(i+1)+'</kbd><span>'+s+'</span>','mech:'+token+':'+i,'action','aria-keyshortcuts="'+(i+1)+'"')).join('')}</div>`;
  dialog('mechanism','机关答题　/　'+deckName(),label,`
    <div class="mechBar"><span>${icon('book')} ${mode}</span><span>${icon('heart')} ${fmt(r.hp)} / ${r.maxHp}</span></div>
-   <h3 class="mechWord">${q.stem}<small>${w.pos}.</small></h3>
+   <h3 class="mechWord">${q.stem}<small>${showPos(w)}</small></h3>
    ${options}
    <div class="mechCost${fatal?' danger':''}"><span>答错扣最大生命的 4%</span><b>−${fmt(cost)} 生命${fatal?' · 将结束冒险':''}</b></div>
    <div class="mechFoot"><small>答对后执行一次操作。取消不扣血。</small>${btn('取消','close')}</div>`,
    ()=>{if(side){seaPaper=null;save();state.back();return}G.cancelMechanism(r,token);close();save()});
  if(spell){
    const input=$('mechInput');
+   if(isFrench(w))FogFrench.bind(input,$('panel'));
    $('mechForm').onsubmit=e=>{
      e.preventDefault();
      if(input.value.trim())submitMechanism(token,input.value.trim());
@@ -4379,7 +4590,7 @@ function showMechanismError(ans,text,state){
  const buttons=r.done?main('返回零号哨站','home'):btn('稍后再试','close')+main('再答一题',side?'seaRetry':'retryMechanism:'+state.id);
  dialog(r.done?'fallen':'mistake','机关答题　/　'+deckName(),r.done?'生命耗尽，冒险结束':'答错了，机关保持原状',`
   <div class="mechCost"><span>最大生命的 4%　·　−${fmt(ans.loss)} 生命</span><b>剩余 ${fmt(r.hp)} / ${r.maxHp}</b></div>
-  <div class="mechNote"><div class="mechCode"><b>${w.lemma} · ${w.zh}</b><small>已记录错词</small></div>
+  <div class="mechNote"><div class="mechCode"><b>${showTerm(w)} · ${w.zh}</b><small>已记录错词</small></div>
    <p class="badInput" id="givenAnswer"></p>${w.example?'<p>'+w.example+'</p>':''}</div>
   ${r.done?'<p>本局结算获得 <b class="gold">'+seaReward(r)+' 晶砂</b>。可在探险书屋复习错词。</p>':''}
   <div class="actions">${buttons}</div>`,r.done?null:side?state.back:close);
@@ -4451,7 +4662,7 @@ function encounter(id,ambushed=false,mode=''){
  const tip=window.FogDeep?.roster?.[mob]?.tip||(birds?'一只倒下后，另一只从下次出招起强化。':mob==='boss'?'半血后下一招落锚，记得留盾。':polluted?'污染区必须清理全部怪物，才能解除主任务封锁。':info.main?'击败主守卫可获得驱雾核心。':['E','L'].includes(mob[0])?'支路挑战每局一次，确认迎战后消耗机会。':'巡逻怪每只掉落 6 金，不影响驱雾进度。');
  dialog('encounter',polluted?'FOGPOLLUTION':info.main?'GUARDIAN　/　'+pad(r.pos):'PATROL　/　'+pad(r.pos),title,`
  <div class="lineup">${lineup}</div>${growthLine()}${encounterExtras(id,info)}
- <div class="note">${peek.length?'<p class="accent">先读　'+peek.map(w=>w.lemma+' · '+w.zh).join('　/　')+'</p>':''}
+ <div class="note">${peek.length?'<p class="accent">先读　'+peek.map(w=>showTerm(w)+' · '+w.zh).join('　/　')+'</p>':''}
  ${[...new Set(info.foes.map(f=>G.beasts[f.kind]?.tip).filter(Boolean))].map(h=>'<p class="gold">'+h+'</p>').join('')}<p>${tip}${info.foes.length>1?'点血条或按 Tab 切换目标。':''}</p>
   <p>开局充能 ${simulated.battle?.charge??info.charge}${info.tubeStart?'（管组 1，带入 '+info.carried+'）':''}${info.towerUsed?'（含晶塔 1）':r.towerCharge?'（已满，晶塔充能保留）':''}　·　答错扣最大生命 ${levels[r.level-1].wrongPercent}%</p>
  <p>首击 ${preview.light}　·　首盾 ${preview.shield} 点 / ${fmt(preview.seconds)}s　·　急救 ${opening.locked?.[3]?opening.names[3]:opening.blocked[3]?'禁用':preview.heal}</p>
@@ -4583,13 +4794,15 @@ function meters(){
 function renderQuestion(){
  const b=r.battle;if(b.over)return;
  const q=b.q,w=G.rows.get(q.id);
- const label=({A:'英选中',B:'中选英',C:'拼写原形'})[q.mode];
+ const label=quizLabel(w,q.mode);
  const meta=`<div class="qmeta"><b>${label}　·　${gradeName(w.band)}</b><span>${b.n<25?'首轮':'循环 '+Math.floor(b.n/25)}　·　${pad(b.n%25+1)} / 25</span></div>`;
  if(q.mode!=='C'){
-   $('question').innerHTML=meta+`<div class="stem${q.stem.length>10?' longStem':''}">${q.stem}<small>${w.pos}.</small></div><div class="opts">${q.options.map((s,i)=>btn(`<kbd>${i+1}</kbd> ${s}`,'pick:'+i,s.length>9?'opt longOption':'opt')).join('')}</div>`;
+   $('question').innerHTML=meta+`<div class="stem${q.stem.length>10?' longStem':''}">${q.stem}<small>${showPos(w)}</small></div><div class="opts">${q.options.map((s,i)=>btn(`<kbd>${i+1}</kbd> ${s}`,'pick:'+i,s.length>9?'opt longOption':'opt')).join('')}</div>`;
  }else{
-   $('question').innerHTML=meta+`<div class="spellrow"><strong>${w.zh} · ${w.pos}.</strong><label id="typed"></label><small>${spellLengths(w)}</small></div><div class="cloze">${w.cloze||"按首字母和长度提示，输入完整单词。"}</div>
-   <div class="keys">${['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].map((row,i)=>'<div>'+[...row].map(s=>btn(s,'type:'+s,'key')).join('')+(i===2?btn('⌫','type:Backspace','key wide','aria-label="退格"')+btn('提交','type:Enter','key wide enter'):'')+'</div>').join('')}</div>`;
+   const fr=isFrench(w),keyboard=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+   if(fr)keyboard.unshift('éèêàâçîïôùûœ');
+   $('question').innerHTML=meta+`<div class="spellrow"><strong>${w.zh} · ${showPos(w)}</strong><label id="typed"></label><small>${spellLengths(w)}${fr?' · 不加冠词':''}</small></div><div class="cloze">${w.cloze||(fr?'请写词头，保留重音。':'按首字母和长度提示，输入完整单词。')}</div>
+   <div class="keys${fr?' frKeys':''}">${keyboard.map((row,i)=>'<div>'+[...row].map(s=>btn(s,'type:'+s,'key')).join('')+(i===keyboard.length-1?btn('⌫','type:Backspace','key wide','aria-label="退格"')+btn('提交','type:Enter','key wide enter'):'')+'</div>').join('')}</div>`;
    drawInput()
  }
 }
@@ -4597,11 +4810,14 @@ function drawInput(){
  const b=r.battle,k=b.q.key;
  $('typed').textContent=b.input?b.input+'_'.repeat(G.rows.get(b.q.id).accept.some(s=>G.norm(s)===b.input)?0:Math.max(k.length-b.input.length,0)):k[0]+'_'.repeat(k.length-1);
 }
+function spellKey(s){
+ return /^[a-z]$/i.test(s)||(/^[àâçéèêëîïôùûüÿœæ]$/i.test(s)&&isFrench(G.rows.get(r.battle.q.id)))
+}
 function type(s){
  const b=r.battle;if(!b||b.over||b.q.mode!=='C')return;
  if(s==='Enter'){if(b.input)submit(b.input);else toast('请先输入完整单词');return}
  if(s==='Backspace')b.input=b.input.slice(0,-1);
- else if(/^[a-zA-Z]$/.test(s)&&b.input.length<Math.max(14,...G.rows.get(b.q.id).accept.map(s=>s.length+2)))b.input+=s.toLowerCase();
+ else if(spellKey(s)&&b.input.length<Math.max(14,...G.rows.get(b.q.id).accept.map(s=>s.length+2)))b.input+=s.toLowerCase();
  drawInput();clearTimeout(queueSave);queueSave=setTimeout(save,120)
 }
 function submit(value){
@@ -4616,7 +4832,7 @@ function submit(value){
  if(ans.ok)recruit(w.lemma);
  sound(ans.ok?'good':'bad');
  const text=(r.hp>hpBefore?'回复 '+fmt(r.hp-hpBefore)+' · ':'')+(ans.ok?(ans.overflow?'充能已满':'充能 +1'):tutorial.active?'练习不扣血':!ans.loss?'遮雨布 · 免伤':(ans.prevented?'遮雨布减伤 · ':'')+'−'+fmt(ans.loss)+' 生命')+(ans.delay?' · 敌招延后 '+fmt(ans.delay)+'s':'')+(ans.echo?' · 回响：敌招提前 1.5s':'');
- message('feedback',`<span class="${ans.ok?'accent':'red'}">${text}</span>　${w.lemma} · ${w.zh}`, !ans.ok,ans.ok?1050:2600);
+ message('feedback',`<span class="${ans.ok?'accent':'red'}">${text}</span>　${showTerm(w)} · ${w.zh}`, !ans.ok,ans.ok?1050:2600);
  renderQuestion();meters();afterAction()
 }
 function use(k){
@@ -4672,7 +4888,7 @@ function result(){
  (win&&b.pollutionReward?'<p class="stored">'+G.mutations[b.mutation].name+'已净化：区域奖励 +20 金，+8 基础晶砂已计入本局结算。</p>':'')+
  (win&&!practice&&b.gateHeal?'<p class="accent">穿过闸门，恢复 '+fmt(b.gateHeal)+' 生命。</p>':'')+
  (full&&r.sea?'<p>吞雾鲸沉入海面，归航钟响。航线已记入哨站海图。</p>'+seaTrack(r.sea.route):win&&!practice&&r.pos===12?'<p>可在这里交回战果，或带上本局全部物品继续远航。继续后，晶砂留到回营结算。</p>':'')+
- (ids.length?`<div class="note list">${ids.map(id=>{const w=G.rows.get(id);return `<div class="word"><div><b>${w.lemma}</b>　${w.zh}${FogVoice.buttons(w)}${w.example?'<small>'+w.example+'</small>':''}</div><small>${b.wrong.includes(id)?'待复习':'已纠正'}</small></div>`}).join('')}</div>`:'<p>本场没有错词。</p>')+
+ (ids.length?`<div class="note list">${ids.map(id=>{const w=G.rows.get(id);return `<div class="word"><div><b>${showTerm(w)}</b>　${w.zh}${FogVoice.buttons(w)}${w.example?'<small>'+showExample(w)+'</small>':''}</div><small>${b.wrong.includes(id)?'待复习':'已纠正'}</small></div>`}).join('')}</div>`:'<p>本场没有错词。</p>')+
   `<div class="actions">${ids.length?btn('复习本场错词','reviewBattle'):''}${practice?btn('同题换装','compareKit')+btn('换题再战','freshTrial'):''}${b.bossChoice||lessonPending(b)?'':win&&!practice&&r.sea&&r.pos===12&&!r.done?btn('结算回营 · '+seaReward(r)+' 晶砂','takeHarbor')+main('继续深入 · 选择第三幕','finish'):main(practice||r.done?'回到哨站':win&&r.pos%6===0?'下一幕 · 选择航向':'返回地图','finish')}</div>`,null,!!b.bossChoice||lessonPending(b));
 }
 let reviewSet=[],reviewIndex=0,reviewScore=0,reviewBack=null;
@@ -4687,19 +4903,20 @@ function reviewPage(){
  const w=G.rows.get(reviewSet[reviewIndex]);
  const q=G.makeQ(w,1,'review|'+w.id+'|'+reviewIndex,'C');
  if(!q){reviewIndex++;reviewPage();return}
- const spell=q.mode==='C',title=spell?'写出「'+w.zh+'」的英文':(q.mode==='A'?'选择中文释义':'选择英文单词');
- const controls=spell?'<p>'+spellingHint(w)+'</p><div class="note"><form class="form" id="reviewForm"><input aria-label="拼写单词" id="reviewInput" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="48"><button class="action primary" type="submit">核对</button></form></div>':
-   '<h3 class="mechWord">'+q.stem+'<small>'+w.pos+'.</small></h3><div class="mechOpts">'+q.options.map((s,i)=>'<button type="button" id="reviewChoice'+i+'" class="action">'+s+'</button>').join('')+'</div>';
+ const spell=q.mode==='C',title=spell?'写出「'+w.zh+'」的'+languageName(w):(q.mode==='A'?'选择中文释义':'选择'+languageName(w)+'词条');
+ const controls=spell?'<p>'+spellingHint(w)+'</p><div class="note"><form class="form" id="reviewForm"><input aria-label="拼写单词" id="reviewInput" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="48"><button class="action primary" type="submit">核对</button></form>'+(isFrench(w)?FogFrench.keys():'')+'</div>':
+   '<h3 class="mechWord">'+q.stem+'<small>'+showPos(w)+'</small></h3><div class="mechOpts">'+q.options.map((s,i)=>'<button type="button" id="reviewChoice'+i+'" class="action">'+s+'</button>').join('')+'</div>';
  dialog('review','REVIEW  /  '+(reviewIndex+1)+' OF '+reviewSet.length,title,
     controls+'<p>'+gradeName(w.band)+'　·　不计时　·　不扣血</p>',reviewBack);
  function check(ok){
    study.record(w.id,ok,q.mode);if(ok){reviewScore++;profile.journal[w.id].reviewed=true}save()
    sound(ok?'good':'bad');reviewIndex++;
    dialog('reviewResult','REVIEW',ok?'回答正确':'再记一次',
-     '<div class="note"><b class="gold">'+w.lemma+'</b>　'+w.zh+FogVoice.buttons(w)+(w.example?'<p>'+w.example+'</p>':'')+'</div><div class="actions">'+
+     '<div class="note"><b class="gold">'+showTerm(w)+'</b>　'+w.zh+FogVoice.buttons(w)+(w.example?'<p>'+showExample(w)+'</p>':'')+'</div><div class="actions">'+
      main(reviewIndex===reviewSet.length?'查看结果':'下一个','nextReview')+'</div>',reviewBack)
  }
  if(spell){
+   if(isFrench(w))FogFrench.bind($('reviewInput'),$('panel'));
    $('reviewInput').focus();
    $('reviewForm').onsubmit=e=>{e.preventDefault();check(w.accept.map(G.norm).includes(G.norm($('reviewInput').value)))}
  }else q.options.forEach((s,i)=>{$('reviewChoice'+i).onclick=()=>check(s===q.key)})
@@ -4762,7 +4979,7 @@ function dispatch(spec){
   case 'research':research();break;
   case 'words':library();break;
  case 'upgrade':upgrade(v);break;
- case 'band':if(modalKey==='trial')trialBand=gradeOf(+v);else expeditionBand=gradeOf(+v);setup(modalKey==='trial');break;
+ case 'band':if(modalKey==='trial'){trialBand=gradeOf(+v);setup(true)}break;
  case 'level':if(+v>0&&+v<=FogAscent.max(profile)&&levels[v-1]){level=+v;setup(modalKey==='trial')}break;
  case 'test':trialEnemy=v;setup(true);break;
  case 'start':start(false);break;
@@ -4852,7 +5069,7 @@ window.addEventListener('keydown',e=>{
        const target=(b.target+i)%b.foes.length;
        if(b.foes[target].hp>0){dispatch('target:'+target);break}
      }return}
-   if(r.battle.q.mode==='C'&&(/^[a-zA-Z]$/.test(e.key)||['Enter','Backspace'].includes(e.key))){e.preventDefault();dispatch('type:'+e.key);return}
+   if(r.battle.q.mode==='C'&&(spellKey(e.key)||['Enter','Backspace'].includes(e.key))){e.preventDefault();dispatch('type:'+e.key);return}
    if(/^[1-4]$/.test(e.key)){e.preventDefault();dispatch('pick:'+(+e.key-1))}
  }else if(screen==='explore'){
    if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)arrive(interaction())}

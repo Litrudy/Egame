@@ -712,8 +712,11 @@ function question(r,id,G){
  const seed=[r.seed,'learn',id,rec.done.length,rec.miss].join('|');
  // 署名：Codex（OpenAI）｜2026-12-25｜雾灯初航复用正式书卷的进度和判题，首航从身边三个名词开始。
  if(r.induction){
-   const w=G.rows.get(['fog','water','lamp'][rec.done.length]+'.n.01');
-   const q=G.makeQ(w,1,seed,'A');
+   // 署名：Codex（OpenAI）｜2026-12-26｜法语初航用 A1 的雾、水、灯，答错重试同一词。
+   const n=rec.done.length,lemma=['brouillard','eau','lampe'][n];
+   const w=r.band===5?[...G.rows.values()].find(v=>v.band===5&&v.lemma===lemma&&v.pos==='n'):
+     G.rows.get(['fog','water','lamp'][n]+'.n.01');
+   const q=w&&G.makeQ(w,1,seed,'A');
    if(q){rec.token=++s.serial;rec.q=q;return q}
  }
  const words=[...G.rows.values()].filter(w=>w.band===(r.band||1)&&!rec.done.includes(w.id)&&w.id!==rec.last);
@@ -2663,7 +2666,8 @@ function createGame(cfg,words,legacyWords=[]){
  ].map(s=>s.split(' '));
 // 署名：Codex（OpenAI）｜2026-12-25｜按词库等级分池，隔离旧词，过滤近义干扰项并兼容无例句拼写。
 // 本段在构建时插入 createGame 内。旧词只用于旧记录、旧战斗和错词复习。
- const byBand=new Map(), byPos=new Map(), byMonster=new Map(), hints=new Map();
+ // 署名：Codex（OpenAI）｜2026-12-26｜DELF 同级同类出题，选项含冠词，拼写保留重音，机关日志随冒险语种切换。
+ const byBand=new Map(), byPos=new Map(), byMonster=new Map(), byTheme=new Map(), hints=new Map();
  const meta=new WeakMap();
  function addIndex(index,k,v){
    if(!index.has(k))index.set(k,[]);
@@ -2679,14 +2683,18 @@ function createGame(cfg,words,legacyWords=[]){
    meta.set(w,{lemma,key,monster,parts,hint});
    addIndex(byBand,band,w);
    addIndex(byPos,key,w);
-   addIndex(byMonster,monster,w)
+   addIndex(byMonster,monster,w);
+   if(w.lang==='fr')addIndex(byTheme,key+'|'+w.theme,w)
  }
  function options(w,mode,seed){
-   const to=mode==='A'?'zh':'lemma', from=mode==='A'?'lemma':'zh';
-   const {key,monster}=meta.get(w),family=related.find(set=>set.includes(w.lemma));
+   const french=w.lang==='fr',term=french?'display':'lemma';
+   const to=mode==='A'?'zh':term, from=mode==='A'?term:'zh';
+   const {key,monster}=meta.get(w),family=!french&&related.find(set=>set.includes(w.lemma));
    const pool=byPos.get(key),close=byMonster.get(monster),seen=[w];
+   const topic=french?byTheme.get(key+'|'+w.theme):family?pool.filter(v=>family.includes(v.lemma)):[];
+   const avoid=french?(cfg.avoidFr||[]):cfg.avoid;
    // 同主题优先，再选同怪物、同词性。所有候选均在当前等级内。
-   for(const candidates of [family?pool.filter(v=>family.includes(v.lemma)):[],close,pool]){
+   for(const candidates of [topic,close,pool]){
      if(!candidates.length)continue;
      for(const v of mix(candidates,seed,'neg')){
        if(!v.types.includes(mode))continue;
@@ -2694,7 +2702,7 @@ function createGame(cfg,words,legacyWords=[]){
        if(seen.some(s=>{
          const other=meta.get(s);
          return entry.lemma===other.lemma||entry.parts.some(p=>other.parts.includes(p))||
-           norm(v.zh)===norm(s.zh)||cfg.avoid.some(g=>g.includes(s.lemma)&&g.includes(v.lemma))
+           norm(v.zh)===norm(s.zh)||avoid.some(g=>g.includes(s.lemma)&&g.includes(v.lemma))
        }))continue;
        seen.push(v);
        if(seen.length===4){
@@ -2705,7 +2713,8 @@ function createGame(cfg,words,legacyWords=[]){
    return null
  }
  function canSpell(w){
-   return w.types.includes('C')&&/^[a-z]+$/i.test(w.lemma)&&w.accept?.includes(w.lemma)&&
+   const letters=w.lang==='fr'?/^[a-zàâäçéèêëîïôöùûüÿœæ]+$/i:/^[a-z]+$/i;
+   return w.types.includes('C')&&letters.test(w.lemma)&&w.accept?.includes(w.lemma)&&
      (w.cloze?w.cloze.split('___').length===2:hints.get(meta.get(w).hint)===1)
  }
  function makeQ(w,lvl,seed,preferred){
@@ -2767,7 +2776,7 @@ function createGame(cfg,words,legacyWords=[]){
    return {item:cells[s.center].item,strong:true};
  }
  function start(seed,level,band=1){
-   if(![1,2,3,4].includes(band)||!byBand.has(band))throw Error('词库等级无效');
+   if(!Number.isInteger(band)||band<1||!byBand.has(band))throw Error('词库等级无效');
    if(!Number.isInteger(level)||level<1||level>10)throw Error('难度无效');
    return {seed,level,band,hp:100,maxHp:100,gold:20,atk:8,tiles:[{x:0,y:0,biome:0,cleared:true,chest:false,enemy:'moss'}],
      pos:0,pending:null,stamps:[],relics:[],lit:null,rerolls:0,stats:{ok:0,bad:0,kills:0,optional:0},battle:null,done:false};
@@ -2887,6 +2896,15 @@ function createGame(cfg,words,legacyWords=[]){
    p.done=true;q.secret=true;r.gold+=16;r.rerolls++;root.FogRelics?.wind(r,buffs(r));
    return {aligned:true,complete:t.cleared,secret:true,sealGold:journey?.secret?.(r,t,buffs(r))||0,progress:q.progress}
  }
+ const frenchClues={
+   echo:'Les racines creuses répondent par trois.',
+   fracture:'Ouvrez un passage, préservez l’autre.',
+   lantern:'Quatre flammes éveillent la route.',
+   wind:'Deux ailes vers le nord, un secret à l’est.',
+   cargo:'La caisse marquée n’est pas toujours vide.',
+   prism:'Trois couleurs ouvrent la voie.',
+   furnace:'Deux barres pour le passage, zéro pour le coffre.'
+ };
  function workBiome(r,t,q,p){
    const kind=p.kind,type=q.type;
    if(kind==='clue'){
@@ -2900,7 +2918,8 @@ function createGame(cfg,words,legacyWords=[]){
        prism:['晶辉洞折光记录','“Three colors open the dawn.”','按 '+(q.target||[]).map(n=>['青','金','紫'][n])+' 顺序调整三色晶柱；主线后使用反向光序可显现秘密。'],
        furnace:['灰烬炉泄压记录','“Two bars feed the road; zero bars cool the vault.”','三只阀门分别改变 +2、−1、+1 压力。压力 2 开通主路，主线后降到 0 打开冷却密室；高压会惊动怪物。']
      }[type];
-     return {aligned:true,complete:false,log:{title:logs[0],text:logs[1],note:logs[2]}}
+     const text=byBand.get(r.band)?.[0]?.lang==='fr'?'« '+frenchClues[type]+' »':logs[1];
+     return {aligned:true,complete:false,log:{title:logs[0],text,note:logs[2]}}
    }
    if(kind==='main')return completeEvent(r,t,q,p);
    if(kind==='secret')return q.secretReady?secretEvent(r,t,q,p):{locked:'这里仍有未解开的环境机关。'};

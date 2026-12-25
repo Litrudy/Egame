@@ -920,6 +920,9 @@ h1,h1 strong{font-weight:400}h1 span,h1 strong{-webkit-text-stroke:.009em curren
 #panel .mechNote p{font:1em/1.55 Georgia,"Microsoft YaHei",serif}
 #panel .mechNote .badInput{font-family:inherit;font-size:.92em;line-height:1.6;color:#ffae9a;overflow-wrap:anywhere;margin-bottom:.52em}
 #marks .mechTag{display:inline-flex;align-items:center;color:#ffdc8f}
+/* 署名：Codex（OpenAI）｜2026-12-26｜法语长词和多词表达在机关及研习面板内换行。 */
+.mechOpts .action span,.mechCode b,.lWord strong{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.mechOpts .action{min-width:0}
 @media(max-width:580px),(max-height:540px){
  #panel:is([data-view=mechanism],[data-view=mistake],[data-view=fallen]){font-size:clamp(12px,min(3.5vw,3.52vh),16px);padding:1.12em 1.19em}
  .mechOpts .action{padding:.5em .55em;gap:.45em}
@@ -1444,6 +1447,74 @@ h1,h1 strong{font-weight:400}h1 span,h1 strong{-webkit-text-stroke:.009em curren
  .studyBody .actions{margin-top:.6em}
  .studyAnswer .mechOpts{margin:.53em 0 0;gap:.47em}
  .studyAnswer .mechOpts .action{min-height:2.72em;padding:.47em .75em}
+}
+
+/* 署名：Codex（OpenAI）｜2026-12-25｜书屋设置入口、分用途书架与可换行的巩固题型。 */
+.studySettings,.bookTargets,.studyVolumes{display:grid;gap:.65em}
+.studySettings,.bookTargets{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:.7em}
+.studySetting,.studyVolume,.studyFollow,.studyFormat{display:flex;min-width:0;align-items:center;text-align:left;gap:.75em;padding:.77em .9em;border:1px solid #685a6c;background:linear-gradient(125deg,#383449,#292637);color:#f8e9cf;border-radius:.72em;line-height:1.35}
+.studySetting{background:linear-gradient(110deg,#44384a,#30293b);border-color:#917557;padding:.59em .9em}
+.studySetting:last-child{background:linear-gradient(110deg,#2c454d,#272b3b);border-color:#5a827e}
+.studySetting>svg:first-child,.studyFollow>svg{width:1.48em;height:1.48em;color:var(--gold);flex:none}
+.studySetting:last-child>svg:first-child{color:var(--mint)}
+.studySetting>svg:last-child{margin-left:auto;width:1.06em;color:#e8d5b4}
+.studySetting small,.studyTitle small{display:block;font-size:.8em;color:#d0c6c8}
+.studySetting small{color:#efcd91;margin-bottom:.1em}
+.studySetting:last-child small{color:#94dfd1}
+.bookTargets .studyPick{font-size:.95em}
+.studyVolumes{grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));margin-top:.85em}
+.studyVolume,.studyFormat{position:relative;min-height:6em}
+.studyTitle{display:grid;gap:.27em;flex:1;min-width:0;overflow-wrap:anywhere}
+.studyTitle b{font-size:1.08em}
+.studyCover{flex:none;box-sizing:border-box;display:grid;place-items:center;width:3.24em;height:4.32em;border:1px solid #cfb77d;border-radius:.22em .48em .48em .22em;background:linear-gradient(90deg,#0003 10%,#fae4b94a 11%,transparent 16%),linear-gradient(140deg,var(--binding,#267b71),#18182e);box-shadow:0 .19em #e1c88f,0 .29em #171724,0 .45em .62em #100d1677;color:#ffe3a8}
+.studyCover svg{width:1.45em;height:1.45em;align-self:end}
+.studyCover i{font:700 .78em Georgia,serif;letter-spacing:.13em}
+.studyVolume:nth-child(4n+2){--binding:#3864a4}
+.studyVolume:nth-child(4n+3){--binding:#8656ac}
+.studyVolume:nth-child(4n){--binding:#ae5b40}
+.studyProgress{border-radius:.4em;height:.28em;background:#120f1c77;margin-top:.18em}
+.studyProgress i{display:block;height:100%;background:var(--mint);border-radius:inherit}
+.studyCheck{display:grid;place-items:center;line-height:1;align-self:flex-start;width:1.16em;height:1.16em;flex:none;border:1px solid #938592;border-radius:50%;font-size:.92em}
+.studyVolume[aria-pressed=true],.studyFormat[aria-pressed=true],.studyFollow[aria-pressed=true]{background:linear-gradient(130deg,#2c514e,#21363e);border-color:#84deca;color:#cefdeb}
+[aria-pressed=true]>.studyCheck{background:var(--mint);color:#182c33;border-color:var(--mint);font-weight:900}
+.studyFollow{font-size:.94em;width:100%;margin-top:.83em}
+.studyFollow b{margin-left:auto;color:var(--gold)}
+.formatSample{font:bold .93em Georgia,serif;text-align:center;min-width:4.7em;padding:.72em .23em;background:#17192688;border-radius:.4em;border:1px solid #d3ba8d52;color:var(--gold)}
+.studyFormat small{line-height:1.5}
+@media(max-width:610px){
+ .studySettings{gap:.44em}
+ .studySetting{gap:.55em;padding:.61em}
+ .studySetting>svg:first-child{width:1.28em}
+ .studySetting small{font-size:.85em}
+ .studyVolumes{gap:.56em}
+ .studyVolume,.studyFormat{min-height:5.35em;padding:.63em .78em}
+ .studyCover{width:2.82em;height:3.74em}
+ .studyTitle small{font-size:.9em}
+}
+@media(max-height:540px) and (min-width:611px){
+ .studySetting{padding:.35em .8em}
+ .studySetting small{display:inline;margin-right:.9em}
+ .studyVolumes{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studyVolume,.studyFormat{min-height:4.6em;padding:.47em .78em}
+ .studyCover{height:3.3em;width:2.54em}
+}
+/* 署名：Codex（OpenAI）｜2026-12-26｜英法词书分类、双语例句、法语特殊字母输入。 */
+.studyLanguages{display:flex;gap:1em;border-bottom:1px solid #796a58;margin-top:.55em}
+.studyLanguage{border-bottom:3px solid transparent;padding:.57em .65em;color:#cdc8cd;font-size:.95em;min-width:5.5em}
+.studyLanguage[aria-pressed=true]{color:var(--gold);border-color:currentColor;font-weight:700}
+.studyTerm,.studyPrompt,.studyShelf article>div,.studyCard blockquote,.studyAnswer .mechOpts .action{overflow-wrap:anywhere;min-width:0;max-width:100%}
+.studyTerm b[lang=fr],.studyPrompt.english:has([lang=fr]){font-size:2em}
+.studyAnswer .mechOpts .action{white-space:normal}
+.studyShelf .voiceTools,.studyTerm .voiceTools{max-width:100%;flex-wrap:wrap}
+.frAccents{display:flex;justify-content:center;flex-wrap:wrap;gap:.26em;margin:.38em auto .62em;max-width:100%}
+.frAccents .frAccent{border:1px solid #54837f;border-radius:.35em;min-width:2em;height:2.2em;padding:.1em .33em;background:#193c42;color:#beffed;font:600 1.07em/1 Georgia,serif;touch-action:manipulation}
+.frAccents .frAccent:is(:hover,:focus-visible){background:#2c635c;border-color:var(--mint)}
+@media(max-width:610px){
+ .frAccents{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));max-width:23em}
+ .frAccents .frAccent{height:2.4em;min-width:0}
+ .studyTerm b[lang=fr],.studyPrompt.english:has([lang=fr]){font-size:1.75em}
+ .studySetting:has(b){min-width:0;gap:.38em}
+ .studySetting b{overflow-wrap:anywhere}
 }
 
 /* 署名：Codex（OpenAI）｜2026-12-25｜深海蓝、旧铜与青灯。哨站、图鉴、地图、战斗共用材质与交互状态。 */
@@ -2383,5 +2454,23 @@ button:is(.action.primary,.level.sel,.loot.sel,.loc.sel){border-color:#ffe4a0;ba
  .campBranch strong{font-size:1.8em}
  .campSub,.campFoot{margin-top:.5em}
  .campBoost{padding:.54em .86em}
+}
+
+/* 署名：Codex（OpenAI）｜2026-12-26｜双语筛选、法语长短语与战斗重音键。 */
+.catalogGrades{grid-template-columns:repeat(5,minmax(0,1fr))}
+.catalogGrades .gradeBtn:first-child{grid-row:span 2}
+.catalogGrades .gradeBtn,.trialBooks .gradeBtn{white-space:nowrap;min-height:2.24em;font-size:.88em}
+.catalogGrades .gradeBtn:nth-child(n+6):not([aria-pressed=true]),.trialBooks .gradeBtn:nth-child(n+5):not([aria-pressed=true]){color:#b0f0e3;border-color:#4b807c;background:#223b42}
+.word .accent,.mechWord,.mechOpts .action,.longStem,.opt.longOption{overflow-wrap:anywhere}
+.keys.frKeys{gap:.42vh;max-height:28vh}
+.keys.frKeys>div:first-child .key{color:#9af1df;background:#184545;font-weight:700}
+.keys.frKeys .key{touch-action:manipulation}
+#question .spellrow:has(~ .frKeys) #typed{letter-spacing:.025em;font-size:clamp(13px,1.48vw,22px)}
+#question .cloze:has(+ .frKeys){font-size:1em;line-height:1.2}
+@media (max-width:560px){
+ .catalogGrades{gap:.25em;grid-template-columns:.7fr repeat(4,minmax(0,1fr))}
+ .catalogGrades .gradeBtn{font-size:clamp(10px,2.7vw,14px);padding:.14em .04em;min-height:2.8em}
+ .trialBooks .gradeBtn{font-size:.82em}
+ .keys.frKeys{gap:.32vh}
 }
 

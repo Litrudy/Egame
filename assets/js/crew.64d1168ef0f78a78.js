@@ -30,8 +30,10 @@ function track(profile,r,word='',secret=false){
   }
  };
  if(word&&p.words.length<12){
-  const key=word.trim().toLowerCase();
-  if(key&&!p.words.includes(key))p.words.push(key)
+  // 署名：Codex（OpenAI）｜2026-12-26｜英法同形词分别计入抄写员招募，保留已有英文记录。
+  const lemma=word.trim().toLowerCase().normalize('NFC');
+  const key=r.band>=5&&r.band<=8?'fr:'+lemma:lemma;
+  if(lemma&&!p.words.includes(key))p.words.push(key)
  }
  if(p.words.length>=12)add('scribe');
  if(secret){
