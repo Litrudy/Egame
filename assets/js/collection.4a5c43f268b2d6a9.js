@@ -1,8 +1,9 @@
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜新增局内快捷播音按钮、在线录音失败剔除与会话熔断、过滤正常打断报错。
 // 署名：Codex（OpenAI）｜2026-12-25｜按英美口音选择词典录音。缺录音时只选匹配口音的系统声音，并提供剑桥发音页。
 // 署名：Codex（OpenAI）｜2026-12-26｜合并 DELF 的系统法语朗读与慢读，按词条语种隔离词典查询和录音缓存。
 (function(root){
 'use strict';
-let seq=0,audio=null,utter=null,last='',lookup=null;
+let seq=0,audio=null,utter=null,last='',lookup=null,remoteFails=0;
 const cache=new Map(),langs={uk:'en-GB',us:'en-US'};
 const label=a=>a==='uk'?'英式':'美式';
 function url(w){return 'https://dictionary.cambridge.org/pronunciation/english/'+encodeURIComponent(w.lemma.toLowerCase().replace(/\s+/g,'-'))}
@@ -51,7 +52,10 @@ async function system(w,a,n){
  u.lang=v.lang.replace('_','-');u.voice=v;u.rate=fr?(a==='slow'?.65:.93):.89;
  u.onstart=()=>{if(n===seq)root.FogArt?.voice?.(true)};
  u.onend=()=>{if(n===seq)root.FogArt?.voice?.(false)};
- u.onerror=fallback;
+ u.onerror=ev=>{
+  if(ev?.error==='canceled'||ev?.error==='interrupted'){if(n===seq)root.FogArt?.voice?.(false);return}
+  fallback()
+ };
  status(w.id,fr?(a==='slow'?'法语 · 慢速':'法语 · 常速'):label(a)+' · 系统合成');try{synth.speak(u)}catch{fallback()}
 }
 async function speak(w,a){
@@ -66,24 +70,31 @@ async function speak(w,a){
  const fallback=()=>system(w,a,n);
  root.speechSynthesis?.getVoices();
  let rec=cache.get(k);
- if(!rec&&root.navigator?.onLine!==false&&root.fetch){
+ if(!rec&&remoteFails<2&&root.navigator?.onLine!==false&&root.fetch){
   const controller=lookup=new AbortController(),timer=setTimeout(()=>controller.abort(),2100);
   status(w.id,'正在查找'+label(a)+'录音…');
   try{
    const res=await root.fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(k),{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
-   if(res.ok){rec=recordings(await res.json());cache.set(k,rec)}
-   else if(res.status===404)cache.set(k,{})
-  }catch{}finally{clearTimeout(timer);if(lookup===controller)lookup=null}
+   if(res.ok){rec=recordings(await res.json());cache.set(k,rec);remoteFails=0}
+   else if(res.status===404){cache.set(k,{});remoteFails=0}
+   else if(seq===n)remoteFails++
+  }catch{if(seq===n)remoteFails++}finally{clearTimeout(timer);if(lookup===controller)lookup=null}
  }
  if(n!==seq)return;
  if(!rec?.[a]||!root.Audio)return fallback();
  let timer,failed=false;
  const media=audio=new Audio();
- const fail=()=>{if(failed||seq!==n)return;failed=true;clearTimeout(timer);media.pause();root.FogArt?.voice?.(false);fallback()};
- media.onplaying=()=>{clearTimeout(timer);if(seq!==n||failed)media.pause();else{root.FogArt?.voice?.(true);status(w.id,label(a)+' · 词典录音')}};
+ const fail=()=>{if(failed||seq!==n)return;failed=true;clearTimeout(timer);media.pause();root.FogArt?.voice?.(false);if(rec)delete rec[a];remoteFails++;fallback()};
+ media.onplaying=()=>{clearTimeout(timer);if(seq!==n||failed)media.pause();else{remoteFails=0;root.FogArt?.voice?.(true);status(w.id,label(a)+' · 词典录音')}};
  media.onended=()=>{if(seq===n&&!failed)root.FogArt?.voice?.(false)};
  media.onerror=fail;media.src=rec[a];timer=setTimeout(fail,3200);
  try{await media.play()}catch{fail()}
+}
+function quickButton(w,a){
+ if(!w)return '';
+ const fr=w.lang==='fr',mode=fr?(['fr','slow'].includes(a)?a:'fr'):(['uk','us'].includes(a)?a:'us');
+ const desc=fr?(mode==='slow'?'法语慢读':'法语朗读'):label(mode)+'发音';
+ return '<button type="button" class="voiceQuick" data-act="voice:'+mode+':'+w.id+'" title="'+desc+'" aria-label="'+desc+' '+w.lemma+'"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 8h4l4-4v12l-4-4H2zM13 7q3 3 0 6M16 4q6 6 0 12"/></svg></button>'
 }
 function buttons(w){
  if(!w)return '';
@@ -96,9 +107,10 @@ function buttons(w){
  const controls=fr?btn('fr','朗读')+btn('slow','慢读'):btn('uk','英')+btn('us','美')+'<a href="'+url(w)+'" target="_blank" rel="noopener noreferrer" title="在剑桥词典打开英美发音页">词典 ↗</a>';
  return '<span class="voiceTools">'+controls+'<small aria-live="polite" data-voice-note="'+w.id+'"></small></span>'
 }
-root.FogVoice={speak,buttons,stop,recordings};
+root.FogVoice={speak,buttons,quickButton,stop,recordings};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜同步两面夹击的群攻、分击与溅射计数说明。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.12.0 整合全景试算名册，保留原稿来源，按主程序存档核算实际支出。
 (function(root){
 'use strict';
@@ -211,7 +223,7 @@ const table=[
 ['招式采样','首次遭遇一种普通怪','可等它完成一次攻击再获胜，回营留招式拓片并得 6 金。提前击败则顺延到下一物种。'],
 ['无伤记录','首个普通守卫','选择连续两场守卫战都不受敌招伤害，成功返 1 券。错题照常扣血，主动放弃不另罚。'],
 ['拆甲笔记','首次面对护甲','用截频主动清空有甲目标并赢下战斗，领 8 金。未生成护甲时第 9 格可改接一次截频延时任务。'],
-['两面夹击','一场多目标战','每名敌人至少被选为主目标且受到过主击伤害再获胜，得 10 金。战斗结束按实例核对，不重复计副击。']
+['两面夹击','一场多目标战','在多目标战中命中每名敌人至少一次并获胜，得 10 金。群攻、分击和溅射也算，同一敌人只记一次。']
 ],
 [
 ['巡商路引','第 5、11 格','在入口开放小摊。每幕可花 12 金购一张换货券或跳过。原有背包花 14 金补血独立保留。'],
@@ -296,6 +308,8 @@ const routes=[
 root.FogStationData={houses,regions,crew,arcs,goals,nodes,dict,code,pathFor,priceFor,routes};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜法术战报读取实际效果，按现行研习接口预览读灯带来的掉率。
+// 署名：Codex（OpenAI）｜2026-12-27｜书屋每日目标赠新局换货券，按点灯和冒险进度展示设施与预约。
 // 署名：Codex（OpenAI）｜2026-12-26｜法语冒险接入八类书屋委托、八组群系词卡与回信，按本局用书切换提示。
 // 署名：Codex（OpenAI）｜2026-12-25｜灯树新增技能传承分支，永久扩充新冒险的技能书池，累计晶砂开销。
 // 署名：Codex（OpenAI）｜2026-12-25｜零号哨站八处设施的永久解锁、预约、远征档案和书屋事件。
@@ -322,6 +336,11 @@ const plan=(p,ranks)=>{
 };
 function init(profile){
  const upgrades=profile.upgrades??={},p=profile.station??={};
+ // 只在第一次迁移时辨认旧档，避免新档保存回营后被当成旧档。
+ if(!profile.onboarding||typeof profile.onboarding!=='object'||Array.isArray(profile.onboarding)){
+  const r=profile.run;
+  profile.onboarding={stationLegacy:!!(r&&!r.training&&!r.induction)||Object.keys(profile.ledger||{}).length>0}
+ }
  p.ranks??={};p.gifts??={};p.records??={};
  p.scrollTier=tierOf(p);
  for(const n of nodes){
@@ -340,7 +359,29 @@ function init(profile){
  p.used??={};p.traces??={};p.words??={};p.cards??={};p.paths??=[];p.members??={};
  return p
 }
-const current=p=>p.station?.records?p.station:init(p);
+const current=p=>p.station?.records&&p.onboarding?p.station:init(p);
+// 只影响入口和陈列，不改节点、购买路径、价格和冒险快照。
+function visibility(profile,expanded=false){
+ const p=current(profile),o=profile.onboarding;
+ const all=expanded||o.showAll===true,lit=nodes.some(n=>p.ranks[n.id]);
+ const services=all||o.stationLegacy===true||!!(o.settled&&o.boss6)||nodes.some(n=>n.service&&p.ranks[n.id]);
+ const facilities=all||lit?houses.length:4;
+ return {facilities,perHouse:facilities===4||!services?4:12,services}
+}
+// 与书屋相同的本地自然日和单册新词口径。预览只读，发券和领取日随新局一起保存。
+function dailyGift(profile,now=new Date()){
+ const day=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+ const last=profile.station?.studyGiftDay,s=profile.study,logs=s?.logs?.[day];
+ const claimed=Number.isSafeInteger(last)&&last>=day;
+ let ready=false;
+ if(!claimed&&logs&&[5,10,20,30,50].includes(s.goal)){
+  for(let band=1;band<(root.FogWordBooks?.length??9);band++){
+   const n=logs[band]?.fresh;
+   if(Number.isSafeInteger(n)&&n>=s.goal){ready=true;break}
+  }
+ }
+ return {day,ready,claimed}
+}
 const spent=profile=>{
  const p=current(profile);
  return nodes.reduce((s,n)=>s+(paidRank(n)||p.gifts[n.id]?0:n.prices.slice(0,p.ranks[n.id]||0).reduce((a,b)=>a+b,0)),scrollCost(p))
@@ -378,7 +419,13 @@ function reserve(profile,id){
 function start(profile,r){
  if(!r||r.training||r.station)return;
  const p=current(profile);
- r.station={...plan(p,p.ranks),ranks:{...p.ranks},kit:{},used:{},log:{},sandbox:p.sandbox?clone(p.sandbox):null}
+ r.station={...plan(p,p.ranks),ranks:{...p.ranks},kit:{},used:{},log:{},sandbox:p.sandbox?clone(p.sandbox):null};
+ if(r.induction||r.ascent?.trial||r.done||r.battle||r.pos!==0||r.tiles?.length>1)return;
+ const gift=dailyGift(profile);
+ if(gift.ready){
+  r.rerolls=(r.rerolls??0)+1;
+  p.studyGiftDay=gift.day
+ }
 }
 function has(r,id){
  const s=r?.station,n=dict[id];
@@ -436,8 +483,9 @@ function cast(profile,r,k,move,name){
  const b=r.battle,l=r.station.log;
  shieldTime(profile,r);
  if(!b.guard)l.shieldEnd=0;
- stamp(profile,r,(name||'技能')+' · '+(k===4?'延时 '+move.amount+' 秒':move.amount));
- if((k===0||k===2)&&b.inkUsed&&l.inkPending){
+ const effect=move.spell?move.note:k===4?'延时 '+move.amount+' 秒':move.amount;
+ stamp(profile,r,(name||'技能')+' · '+effect);
+ if(!move.spell&&(k===0||k===2)&&b.inkUsed&&l.inkPending){
   l.inkHit=l.inkPending;l.inkPending='';
   const hits=l.inkMethods??=[];uniq(hits,l.inkHit);
   if(r.job==='scribe'&&hits.length>=2)mark(profile,r,2)
@@ -539,6 +587,10 @@ function track(profile,r){
  for(const i of Object.keys(l.flags||{}))unlock(p,+i);
  const cleared=[],branches=[],secrets=new Set(),explored=new Set();
  const win=b?.over==='win',crab=!!r.tiles[6]?.cleared,hawks=!!r.tiles[12]?.cleared;
+ if(!r.induction&&!r.ascent?.trial){
+  if(crab)profile.onboarding.boss6=true;
+  if(r.done)profile.onboarding.settled=true
+ }
  if(win&&r.job==='mechanic'&&b.strongSeal&&r.lit?.parallel){
   mark(profile,r,1);uniq(l.endpoints??=[],r.lit.parallel);
   if(l.endpoints.length>=2)mark(profile,r,2)
@@ -637,7 +689,8 @@ function createStation(opts){
   return band>=5?text.replaceAll('英文','法文').replaceAll('英语','法语').replace('fragile、dry、cold','fragile、sec、froid').replace('lantern','lanterne'):text
  };
  let back=close,tab=0,selected='A01',archive=0,focus=0,room=0,statue=0,album=[],pair=[],reveal=false;
- let scrollView=Math.min(p.scrollTier+1,scrollPrices.length);
+ let scrollView=Math.min(p.scrollTier+1,scrollPrices.length),expanded=false;
+ const display=()=>visibility(profile,expanded);
  const funds=()=>crystalBalance?crystalBalance():balance(profile);
  const commit=()=>{save();opts.tools?.()};
  const b=(s,action,cls='lampKey',disabled=false)=>btn(s,action,cls,disabled?'disabled':'');
@@ -645,37 +698,42 @@ function createStation(opts){
  const row=(label,value)=>'<div class="lampRow"><span>'+label+'</span><b>'+value+'</b></div>';
  const quick=(list=p.picks)=>list.length?list.map(id=>dict[id].name).join(' ＋ '):'未预约';
  function summary(){
-  return quick()+(p.picks.some(id=>['C10','E05'].includes(id))?' · '+regions[p.target][0]:'')+(p.picks.includes('D06')?' · '+p.size+' 格':'')
+  const gift=dailyGift(profile);
+  if(!display().services)return gift.ready?'今日已打卡 · 换货券 +1':gift.claimed?'今日换货券已领':'书屋新词达标可领 1 张换货券';
+  const extra=gift.ready?' · 今日打卡，换货券 +1':gift.claimed?' · 今日券已领':'';
+  return quick()+(p.picks.some(id=>['C10','E05'].includes(id))?' · '+regions[p.target][0]:'')+(p.picks.includes('D06')?' · '+p.size+' 格':'')+extra
  }
  function open(callback=close,index=0){
   back=typeof callback==='function'?callback:close;tab=Number.isInteger(index)&&names[index]?index:0;
-  if(tab===0&&!dict[selected])selected='A01';
+  expanded=false;
   paint()
  }
  function paint(){
-  const nav=names.map((n,i)=>chip(n+(i===1?' '+p.picks.length+'/2':''),'stTab:'+i,i===tab)).join('');
+  const {services,facilities,perHouse}=display(),n=dict[selected];
+  if(!n||n.h>=facilities||n.i>=perHouse)selected='A01';
+  if(!services&&tab===1)tab=0;
+  const nav=names.map((n,i)=>i===1&&!services?'':chip(n+(i===1?' '+p.picks.length+'/2':''),'stTab:'+i,i===tab)).join('');
   const head='<div class="lampTop"><div class="lampTabs">'+nav+'</div><b class="lampWallet">'+icon('diamond')+' '+funds()+' 晶砂</b></div>';
-  const footer='<div class="lampFoot"><span>下一局　<b>'+summary()+'</b></span>'+b('预约服务','stTab:1','lampKey',tab===1)+b('完成','close','action primary')+'</div>';
+  const book=services?b('预约服务','stTab:1','lampKey',tab===1):'';
+  const footer='<div class="lampFoot"><span>下一局　<b>'+summary()+'</b></span>'+book+b('完成','close','action primary')+'</div>';
   dialog('station','ZERO OUTPOST　 /　'+count(p.ranks)+' 盏灯　·　'+count(p.records)+' 份档案','哨站建设',
    head+[tree,booking,archives,gallery,inherit][tab]()+footer,back,true)
  }
  function inherit(){
   const tier=p.scrollTier,n=scrollView,price=scrollPrices[n-1],missing=price-funds();
   const steps=scrollPrices.map((cost,i)=>chip(
-   '<b>第 '+(7+i)+' 招'+(i===2?' · 秘传':'')+'</b><small>'+(i<tier?'已点亮':cost+' 晶砂')+'</small>',
+   '<b>第 '+(i+1)+' 阶</b><small>'+(i<tier?'已点亮':cost+' 晶砂')+'</small>',
    'stScroll:'+(i+1),n===i+1)).join('');
-  const group=(prefix,title)=>{
-   const cards=Array.from({length:8},(_,i)=>{
-    const art=root.FogArts?.byId[prefix+(i+1)+'-'+(6+n)];
-    return art?'<div title="'+safe(art.desc)+'"><small>'+safe(art.zone)+' · F'+art.slot+'</small><b>'+safe(art.name)+'</b></div>':''
-   }).join('');
-   return '<h4>'+title+'</h4><div class="lampArts">'+cards+'</div>'
-  };
-  const state=n<=tier?'已永久点亮':n>tier+1?'请先点亮第 '+(5+n)+' 招':missing>0?'还差 '+missing+' 晶砂':'点亮 · '+price+' 晶砂';
-  return '<section class="lampBox lampScroll"><div class="lampRow"><b>'+icon('book')+' 技能传承　'+tier+' / 3</b><span>地方技能书　'+(16*(6+tier))+' / 144</span></div>'+
-   '<p>每地最初可找到前 6 招。每点亮一阶，下一局起可多找到 16 本技能书。开局只有轻击和防御，拿到书后按 L 研习，按 K 换招。</p>'+
-   '<div class="lampSteps">'+steps+'</div>'+group('B','群系导师')+group('W','世界分区')+
-   '<div class="lampUnlock"><small>永久生效，不占预约名额。首领技能另计。</small>'+
+  const rates=root.FogLearn.ratesFor(profile),preview=root.FogLearn.ratesFor(n);
+  const odds=v=>Math.round(v*100)+'%';
+  const state=n<=tier?'已永久点亮':n>tier+1?'请先点亮第 '+(n-1)+' 阶':missing>0?'还差 '+missing+' 晶砂':'点亮 · '+price+' 晶砂';
+  return '<section class="lampBox lampScroll"><div class="lampRow"><b>'+icon('book')+' 读灯　'+tier+' / 3 阶</b><span>地方技能书　'+root.FogArts.list.length+' 种</span></div>'+
+   '<p>所有地方技能书从第一局起就有机会获得。每点亮一阶，普通怪掉书率提高 2 个百分点，后续宝箱附书率提高 5 个百分点。</p>'+
+   '<div class="lampSteps">'+steps+'</div>'+
+   row('当前 · 普通怪 / 后续宝箱',odds(rates.monster)+' / '+odds(rates.chest))+
+   row('第 '+n+' 阶 · 普通怪 / 后续宝箱',odds(preview.monster)+' / '+odds(preview.chest))+
+   '<p>首箱附赠《火球术》。精英和首领战仍可三选一。按 L 研习，按 K 换招。</p>'+
+   '<div class="lampUnlock"><small>下一局起永久生效，不占预约名额。</small>'+
    b(state,'stBuyScroll:'+n,'action primary',n!==tier+1||missing>0)+'</div></section>'
  }
  function info(id){
@@ -694,10 +752,11 @@ function createStation(opts){
    (id==='D06'||id==='C10'||id==='E05'||id==='E03'?'<small>到「出发预约」设置目标。</small>':'')+'</aside>'
  }
  function tree(){
+  const {facilities,perHouse}=display(),first=facilities===4;
   const h=dict[selected].h,facility=houses[h],active=p.ranks[code(h,0)];
-  const menu=houses.map(([name,_,__,color],i)=>{
+  const menu=houses.slice(0,facilities).map(([name,_,__,color],i)=>{
    const n=nodes.filter(x=>x.h===i&&p.ranks[x.id]).length;
-   return btn(icon(icons[i])+'<b>'+name+'</b><small>'+n+'/12</small>','stHouse:'+i,'lampHouse','style="--lamp:'+color+'" aria-pressed="'+(h===i)+'"')
+   return btn(icon(icons[i])+'<b>'+name+'</b><small>'+n+'/'+perHouse+'</small>','stHouse:'+i,'lampHouse','style="--lamp:'+color+'" aria-pressed="'+(h===i)+'"')
   }).join('');
   const node=i=>{
    const id=code(h,i),n=dict[id],level=p.ranks[id]||0,lit=level>0,pick=p.picks.includes(id);
@@ -705,12 +764,13 @@ function createStation(opts){
    const title=icon(pick?'star':lit?'check':n.service?'compass':'diamond')+'<span>'+n.name+'<small>'+status+'</small></span>';
    return btn(title,'stNode:'+id,'lampNode lampN'+i+(n.service?' service':'')+(lit?' lit':'')+(pick?' booked':''),'aria-pressed="'+(id===selected)+'"')
   };
-  const branches=[[0,1,2,3],[4,5,6,7],[8,9,10,11]];
-  const paths='<div class="lampTree">'+branches.flat().map(node).join('')+'</div>';
+  const paths='<div class="lampTree">'+Array.from({length:perHouse},(_,i)=>node(i)).join('')+'</div>';
   const text=active?facility[2]:'点亮第一盏灯，开启'+facility[0]+'。';
   const details='<div class="lampScene">'+icon(icons[h])+'<div><b>'+facility[0]+(p.picks.some(id=>dict[id].h===h)?'　·　已预约':'')+'</b><p>'+text+'</p></div></div>';
-  return '<div class="lampHouses">'+menu+'</div><div class="lampPair" style="--lamp:'+facility[3]+'"><section>'+details+paths+
-   '<div class="lampLegend"><span>'+icon('diamond')+' 方框常驻</span><span>'+icon('compass')+' 圆框须预约</span><span>按任意节点查看前置</span></div></section>'+info(selected)+'</div>'
+  const hint=first?'任选一座设施点亮首灯，展开另外四座设施。':'击败第 6 格首领并结算回营后，展示随行服务与预约。';
+  const legend=perHouse===4?'<p class="lampHint">'+hint+'</p>'+b('查看完整灯树','stExpand'):
+   '<div class="lampLegend"><span>'+icon('diamond')+' 方框常驻</span><span>'+icon('compass')+' 圆框须预约</span><span>按任意节点查看前置</span></div>';
+  return '<div class="lampHouses"'+(first?' style="grid-template-columns:repeat(4,minmax(0,1fr))"':'')+'>'+menu+'</div><div class="lampPair" style="--lamp:'+facility[3]+'"><section>'+details+paths+legend+'</section>'+info(selected)+'</div>'
  }
  function booking(){
   const slots=[0,1].map((_,i)=>{
@@ -949,21 +1009,24 @@ function createStation(opts){
    }
    return true
   }
-  if(panel==='stationRoute'&&action==='stApply'&&routes[+v]){useRoute(+v);return true}
+  const {services,facilities,perHouse}=display();
+  if(panel==='stationRoute'&&action==='stApply'&&routes[+v]&&services){useRoute(+v);return true}
   if(panel!=='station')return false;
+  if(!services&&['stPick','stSize','stTarget','stWrite','stLoad','stRoute'].includes(action))return true;
   let msg='',write=false;
   switch(action){
+   case 'stExpand':if(tab===0)expanded=true;break;
    case 'stTab':if(names[+v])tab=+v;break;
    case 'stScroll':if(tab===4&&scrollPrices[+v-1])scrollView=+v;break;
    case 'stBuyScroll':
     if(tab!==4||scrollView!==+v||!unlockScroll(profile,+v))return true;
-    write=true;msg='各地第 '+(6+p.scrollTier)+' 招已加入下一局技能书池。';
+    write=true;msg='读灯已点亮第 '+p.scrollTier+' 阶。下一局起，普通怪和宝箱更容易掉书。';
     scrollView=Math.min(p.scrollTier+1,scrollPrices.length);break;
-   case 'stHouse':if(houses[+v])selected=code(+v,0);break;
-   case 'stNode':if(dict[v]?.id)selected=v;break;
+   case 'stHouse':if(houses[+v]&&+v<facilities)selected=code(+v,0);break;
+   case 'stNode':if(dict[v]?.h<facilities&&dict[v].i<perHouse)selected=v;break;
    case 'stBuy':
     if(v!==selected||!buy(profile,v)){toast('可用晶砂不足或已经点满。');return true}
-    write=true;msg=dict[v].name+'已点亮'+(dict[v].service?'，预约后生效。':'。');break;
+    write=true;msg=dict[v].name+'已点亮'+(facilities===4?'，另四座设施已展开。':dict[v].service?'，预约后生效。':'。');break;
    case 'stPick':
     if(!reserve(profile,v)){toast(!pickOK(v,p.ranks)?'请先解锁服务及所需工匠图纸。':'请先取消一个预约。');return true}
     write=true;msg=(p.picks.includes(v)?'已预约 · ':'已取消 · ')+dict[v].name;break;
@@ -1008,10 +1071,11 @@ function createStation(opts){
  }
  return {open,act,summary,studyTasks,studyReady}
 }
-root.FogStation={houses,regions,nodes,goals,dict,init,buy,spent,balance,scrollPrices,unlockScroll,reserve,start,has,used,track,begin,loot,answer,cast,tick,review};
+root.FogStation={houses,regions,nodes,goals,dict,init,visibility,dailyGift,buy,spent,balance,scrollPrices,unlockScroll,reserve,start,has,used,track,begin,loot,answer,cast,tick,review};
 root.createStation=createStation;
 })(window);
 
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜自动发音偏好默认开启（英语美式、法语常速），并向局内与设置暴露统一读写接口。
 // 署名：Codex（OpenAI）｜2026-12-25｜探险书屋每日计划、分组记词、跨日复习、难词熟词与真实答题记录。
 // 署名：Codex（OpenAI）｜2026-12-26｜接入四册 DELF 法语，按语种切换书架、巩固题型、自动发音与法语重音输入。
 (function(root){
@@ -1064,7 +1128,7 @@ const blank=()=>({fresh:0,due:0,tries:0,firstOK:0});
 function plan(profile,G,clock=()=>new Date()){
  const day=()=>dayNumber(clock());
  const first=inBand(profile.expeditionBand)?profile.expeditionBand:1;
- const state=profile.study??={band:first,goal:10,style:'mixed',auto:'off',cards:{},groups:{},logs:{}};
+ const state=profile.study??={band:first,goal:10,style:'mixed',auto:'us',autoFr:'fr',cards:{},groups:{},logs:{}};
  if(!inBand(state.band))state.band=first;
  // 旧档中两本书不同，保留原先的独立指定。跟随模式不接触进行中的 run.band。
  if(typeof state.followBook!=='boolean'||!inBand(profile.expeditionBand))
@@ -1072,8 +1136,8 @@ function plan(profile,G,clock=()=>new Date()){
  if(state.followBook)profile.expeditionBand=state.band;
  if(!goals.includes(state.goal))state.goal=10;
  if(!styles.includes(state.style))state.style='mixed';
- if(!voices.includes(state.auto))state.auto='off';
- if(!frVoices.includes(state.autoFr))state.autoFr='off';
+ if(!voices.includes(state.auto))state.auto='us';
+ if(!frVoices.includes(state.autoFr))state.autoFr='fr';
  const cards=state.cards??={},groups=state.groups??={},logs=state.logs??={};
  const sets=grades.map(()=>[]);
  for(const w of G.rows.values())if(inBand(w.band))sets[w.band].push(w);
@@ -1157,6 +1221,8 @@ function plan(profile,G,clock=()=>new Date()){
    if(frBand(state.band)){if(frVoices.includes(value))state.autoFr=value}
    else if(voices.includes(value))state.auto=value
   }
+  if(kind==='autoEn'&&voices.includes(value))state.auto=value;
+  if(kind==='autoFr'&&frVoices.includes(value))state.autoFr=value;
   if(kind==='style'&&styles.includes(value))state.style=value
  }
  function mark(id,field){
@@ -1532,12 +1598,27 @@ function createStudy({profile,G,dialog,btn,main,icon,save,close,view,book,toast}
     event.preventDefault();act('studyPick',String(+event.key-1))
   }
  });
- return {open,act,record:p.record,stats:p.stats}
+ function autoFor(w){
+  return w?.lang==='fr'?s.autoFr:s.auto
+ }
+ function voiceFor(w){
+  const mode=autoFor(w);
+  return mode&&mode!=='off'?mode:(w?.lang==='fr'?'fr':'us')
+ }
+ function setAuto(kind,value){
+  p.update(kind==='fr'?'autoFr':'autoEn',value)
+ }
+ function voicePrefs(){
+  return {en:s.auto,fr:s.autoFr}
+ }
+ return {open,act,record:p.record,stats:p.stats,autoFor,voiceFor,setAuto,voicePrefs}
 }
 root.createStudy=createStudy;
 })(typeof window==='undefined'?globalThis:window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜法术按实际命中敌人记录两面夹击，F5 施法不计作截频。
 // 署名：Codex（OpenAI）｜2026-12-25｜冻结本局哨站服务，结算委托，编排出发目标、印记回收、手册和工匠装备。
+// 署名：Codex（OpenAI）｜2026-12-27｜两面夹击按实际受击实例核对主击、分击、潮汐与溅射，排除敌招造成的减员。
 (function(root){
 'use strict';
 const has=(r,id)=>root.FogStation.has(r,id),used=(r,id)=>root.FogStation.used(r,id);
@@ -1660,9 +1741,20 @@ function tick(r,changes){
 }
 function cast(r,k,move){
  const b=r.battle,c=b.contract;if(!c)return;
- if((k===0||k===2)&&move.amount>0&&!c.seen.includes(move.target))c.seen.push(move.target);
+ if(move.spell){
+  for(const i of move.hitTargets)if(!c.seen.includes(i))c.seen.push(i)
+ }else if(k===0||k===2){
+  // 引擎只单列一名副目标。优先用本次攻击的完整受击名单，兼容没有战技钩子的调用。
+  const tide=k===2&&(b.station?.kit||r.station.kit)?.attack==='tide';
+  b.foes.forEach((_,i)=>{
+   const side=c.sideHits?.includes(i)??(i===move.sideTarget&&move.sideAmount>0||tide&&move.amount>0&&i!==c.first);
+   const hit=i===move.target?move.amount>0:side;
+   if(hit&&!c.seen.includes(i))c.seen.push(i)
+  })
+  delete c.sideHits
+ }
  if(move.stripped>0||b.foes.some(f=>f.armor>0))r.station.hadArmor=true;
- if(k===4&&((move.stripped>0&&!b.foes[move.target]?.armor)||(!r.station.hadArmor&&r.pos>=9&&move.amount>0)))c.jam=true;
+ if(!move.spell&&k===4&&((move.stripped>0&&!b.foes[move.target]?.armor)||(!r.station.hadArmor&&r.pos>=9&&move.amount>0)))c.jam=true;
  order(b)
 }
 function afterBattle(r){
@@ -1677,7 +1769,7 @@ function afterBattle(r){
  pay('G09',c.cast,6);
  if(c.main>=0&&has(r,'G10'))s.clean=c.life?0:(s.clean||0)+1;
  pay('G10',s.clean>=2,0);pay('G11',c.jam,8);
- pay('G12',b.foes.length>1&&c.seen.length===b.foes.length,10);
+ pay('G12',b.foes.length>1&&b.foes.every((_,i)=>c.seen.includes(i)),10);
  if(s.watch===r.pos&&c.main<0&&r.tiles[r.pos].cleared&&!s.watched){s.watched=true;r.gold+=10;gifts.push('轮值日 +10 金')}
  if(gifts.length)b.stationNote=gifts.join('　·　')
 }
@@ -1888,6 +1980,8 @@ function confirm(r,P,m,id){
 root.FogLocker={offers,toggle,nextRoll,peek,roll,pairs,swap,payout,coin,confirm,corner};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜接入既有法术的自由栏显示与反馈。
+// 署名：Codex（OpenAI）｜2026-12-26｜宝箱领书页显示法术图标、自由装配栏位及充能费用。
 // 署名：Codex（OpenAI）｜2026-12-25｜设置中的双页图鉴、独立装备栏、箱位和战利品交互。
 // 署名：Codex（OpenAI）｜2026-12-25｜动态图鉴、分局遗物和区域装备、换领与验货员双取。
 (function(root){
@@ -2106,7 +2200,7 @@ root.createCollection=function({run,profile,G,P,icon,btn,main,dialog,close,pause
    if(scroll){
      const a=root.FogArts.byId[scroll],back=both||items[id]?()=>received(both?equipment:id):close;
      dialog('foundBook','宝箱 · 额外收获','获得技能书',`<p>已收下 ${name(id)}${both?' 和 '+name(equipment):''}，另有一册技能书。</p>
-       <div class="lCard"><small>${a.zone}　/　F${a.slot}</small><strong>${a.name}</strong><p>${a.id==='B1-3'?'过载消耗全部充能，至少需要 3 点。每点造成 10 伤害。<br>':''}${a.desc}</p></div>
+       <div class="lCard"><small>${a.spell?root.FogSpellFX.icon(a):''}${a.zone}　/　${root.FogLearn.slotLabel(a)}</small><strong>${a.name}</strong><p>${a.desc}</p></div>
        <p>累计答对 3 个词，即可领悟。答错不扣血，按 L 可以继续。</p>
        <div class="actions">${btn('稍后研习','close')+main('开始领悟','learnRead:'+scroll)}</div>`,back);
      return

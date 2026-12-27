@@ -806,16 +806,18 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
 // 署名：Codex（OpenAI）｜2026-12-24｜v0.8.2 连续区块、随行镜头、分群系地表与多目标渲染。
 // 署名：Codex（OpenAI）｜2026-12-24｜浮标提示、按键和近处点按共用距离与可用性判定。
 // 署名：Codex（OpenAI）｜2026-12-25｜缩小人物、宝箱及其投影，增加齿轮架、定向镜台和足迹石碑。
+// 署名：Codex（OpenAI）｜2026-12-26｜竖屏警戒视距、按区块回收怪物、地表分辨率、预分配地形顶点及障碍物实例化。
 // 本版将上述移动与交互逻辑迁入探索控制器，渲染器只接收世界坐标。
 (() => {
   'use strict';
   // 署名：Codex（OpenAI）｜2026-12-25｜地标、浮岛陈列、动态天光、开箱粒子与时段投影。
-  window.createWorld = function createWorld(canvas,display=false) {
+  // 署名：Codex（OpenAI）｜2026-12-26｜巡览借用哨站渲染器，探索失活时保持导航及点按投影。
+  window.createWorld = function createWorld(canvas,display=false,preview=null) {
     const T = window.THREE, V = T.Vector3, pi = Math.PI, tau = 2*pi;
     const sin = Math.sin, cos = Math.cos, sqrt = Math.sqrt, max = Math.max, min = Math.min;
     const cl = (x,a,b) => max(a,min(b,x));
     const scene = new T.Scene(), cam = new T.OrthographicCamera(-11,11,6.2,-6.2,.1,78);
-    const gl = new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    const gl = preview?.gl??new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     gl.setPixelRatio(min(1.65,window.devicePixelRatio || 1));
     const ink = 0x292239, dark = 0x41304a, bark = 0x854c40, oak = 0xb87549, honey = 0xeeb666, gold = 0xffc552;
     const palettes = [
@@ -863,7 +865,13 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
     const m4=new T.Matrix4(), quat=new T.Quaternion(), eul=new T.Euler();
     const v0=new V(), v1=new V(), v2=new V(), n0=new V(),n1=new V(),sc=new V(),pos=new V();
     function bake(root) {
-      const coords=[],colors=[];
+      // 散布层有数千个零件。预先算出外壳和主体所需容量，直接写入最终顶点缓冲。
+      let size=0,offset=0;
+      root.traverse(o=>{
+        const parts=o.userData.parts;
+        if(parts)for(const part of parts)size+=shape(part[0]).length*(part[8]?2:1);
+      });
+      const coords=new Float32Array(size),colors=new Float32Array(size);
       root.updateWorldMatrix(true,true);
       const inverse=root.matrixWorld.clone().invert();
       root.traverse(o=>{
@@ -884,8 +892,8 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
               const f=-.48*n0.x+.82*n0.y+.28*n0.z;
               const k=s?1:f>.74?1.15:f>.25?.93:f>-.18?.73:f>-.55?.54:.39;
               const r=col.r*k,gn=col.g*k,bl=col.b*k+(1.15-k)*.024;
-              coords.push(v0.x,v0.y,v0.z,v1.x,v1.y,v1.z,v2.x,v2.y,v2.z);
-              colors.push(r,gn,bl,r,gn,bl,r,gn,bl);
+              v0.toArray(coords,offset);v1.toArray(coords,offset+3);v2.toArray(coords,offset+6);
+              for(let k=0;k<3;k++){colors[offset++]=r;colors[offset++]=gn;colors[offset++]=bl}
             }
           }
         }
@@ -893,8 +901,8 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
       });
       root.clear();
       const geo=new T.BufferGeometry();
-      geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
-      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      geo.setAttribute('position',new T.BufferAttribute(coords,3));
+      geo.setAttribute('color',new T.BufferAttribute(colors,3));
       root.add(new T.Mesh(geo,mat));return root;
     }
     function disc(a,c,x,y,z,w,d){cyl(a,c,x,y,z,w,.019,d,0,1,12);}
@@ -1127,7 +1135,9 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
     }
     function atlas(t,C,spawn){
       const c=C.map(htmlColor);
-      const map=document.createElement('canvas');map.width=map.height=1536;
+      const map=document.createElement('canvas'),short=min(W,H);
+      // 按短边选择纹理，旋转手机无需重烘已缓存的地块。世界坐标和随机序列保持不变。
+      map.width=map.height=short<=480?768:short<=600||window.matchMedia?.('(pointer: coarse)')?.matches?1024:1536;
       const d=map.getContext('2d',{alpha:false}), k=map.width/side;
       d.scale(k,k);d.translate(half,half);
       d.fillStyle=c[0];d.fillRect(-half,-half,side,side);
@@ -1573,9 +1583,11 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
       }
       bake(fluff);return a;
     }
-    const lands=new Map(),units=new Map();
+    const lands=new Map(),units=new Map(),known=new Map();
     function retire(node){
       node.traverse(o=>{
+        // 释放专属实例矩阵，原型几何统一归 specimens 所有。
+        if(o.isInstancedMesh){o.dispose();return}
         if(o.isSprite)o.material.dispose();
         if(!o.isMesh||o.userData.prefab)return;
         o.geometry.dispose();
@@ -1585,6 +1597,12 @@ window.FogShowcase=function({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,
         }
       });
       node.removeFromParent();
+    }
+    // 模型加载占位符、共享 GLB 的引用计数由 FogActors 管理。光圈和脚下标记归本场景。
+    function retireUnit(key,unit){
+      units.delete(key);
+      unit.model?.dispose?.();
+      retire(unit.foe);
     }
     function makeTideWater(root,t){
       const w=t.field.tide,group=g(root),items=[];
@@ -1887,6 +1905,29 @@ function seaDock(root,t,x,z){
  }}
 }
 
+    // 地标选址后再合批。同一原型的可见实体共用一次绘制；遮住角色的少数透明物件仍逐件排序。
+    function batchBlocks(root,blocks){
+      const groups=new Map();
+      for(const b of blocks){
+        const {mesh}=b;
+        mesh.updateMatrix();
+        b.matrix=mesh.matrix;b.mesh=null;
+        let group=groups.get(mesh.geometry);
+        if(!group){
+          group={slots:[],capacity:0,inst:null};
+          groups.set(mesh.geometry,group);
+        }
+        b.group=group;group.capacity++;
+      }
+      for(const [geometry,group] of groups){
+        const inst=group.inst=new T.InstancedMesh(geometry,mat,group.capacity);
+        // 逐件 inView 已裁剪，动态收紧实例列表后不能使用上帧的包围球。
+        inst.frustumCulled=false;inst.matrixAutoUpdate=false;
+        inst.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        root.add(inst);
+      }
+      return Array.from(groups.values());
+    }
     function makeTile(t,spawn,run){
       const x=t.x*side,z=t.y*side,index=t.biome,C=palettes[index]||palettes[0],f=t.field;
       reseed(run,x,z,index,'ground');
@@ -1903,26 +1944,25 @@ function seaDock(root,t,x,z){
         mesh.position.set(b.x-x,0,b.z-z);
         mesh.rotation.y=rand()*tau;
         mesh.scale.setScalar(b.r);
-        root.add(mesh);
         blocks.push({mesh,x:b.x,z:b.z,r:b.r,h:(b.kind==='tree'?5.2:b.kind==='rock'?1.55:2.85)*b.r});
       }
-      const landmark=landmarks.place(root,t,blocks,x,z);
+      const landmark=landmarks.place(root,t,blocks,x,z),batches=batchBlocks(root,blocks);
       const tide=t.quest?.type==='tide'?makeTideWater(root,t):null;
       const pollution=t.polluted?light(root,0,2.4,0,0xc072ff,22,.18):null;
       const station=f.site?wayStation(root,f,x,z):null;
       const dock=f.door?seaDock(root,t,x,z):null;
       const stall=f.merchant?marketStall(root,f.merchant,x,z):null;
-      return {root,blocks,landmark,gate,portal,bars,cache,lid,treasureLight,walls,tasks:[],tide,pollution,station,stall,dock,used:clock};
+      return {root,field:f,blocks,batches,landmark,gate,portal,bars,cache,lid,treasureLight,walls,tasks:[],tide,pollution,station,stall,dock,used:clock};
     }
     const opposite=[[0,1],[1,0],[0,-1],[-1,0]];
-    function drawTile(t,i,player,run,known){
-      const x=t.x*side,z=t.y*side,key=t.x+','+t.y;
+    function drawTile(t,spawn,player,run,key){
+      const x=t.x*side,z=t.y*side;
       let tile=lands.get(key);
       if(!inView(x,z,half+1,half+6)){
         if(tile)tile.root.visible=false;
         return;
       }
-      if(!tile){tile=makeTile(t,i===0,run);lands.set(key,tile)}
+      if(!tile){tile=makeTile(t,spawn,run);lands.set(key,tile)}
       tile.used=clock;tile.root.visible=true;
       const {blocks,root,portal,bars,lid,treasureLight,walls,tide,pollution}=tile;
       portal.material.opacity=.79+.091*sin(clock*2.9);
@@ -1950,9 +1990,10 @@ function seaDock(root,t,x,z){
         }
       }
       showQuest(tile,t,player);
+      for(const group of tile.batches){group.inst.count=0;group.dirty=false}
       for(const b of blocks){
-        b.mesh.visible=inView(b.x,b.z,2.6,2.6+b.h);
-        if(!b.mesh.visible)continue;
+        if(b.mesh)b.mesh.visible=false;
+        if(!inView(b.x,b.z,2.6,2.6+b.h))continue;
         const dz=b.z-player.z;
         // 署名：Codex（OpenAI）｜2026-12-24｜避免树冠遮住角色或正在靠近的敌人。
         const hides=(Math.abs(b.x-player.x)<1.68*b.r+.62&&dz>.25&&dz<b.h*1.2+.28)||
@@ -1966,7 +2007,25 @@ function seaDock(root,t,x,z){
             const p=root.userData.point;
             return Math.abs(b.x-p.x)<1.75*b.r+.72&&b.z-p.z>.21&&b.z-p.z<b.h*1.2+.28
           });
-        b.mesh.material=hides?sheer:mat;
+        const group=b.group,inst=group.inst;
+        if(hides){
+          if(!b.mesh){
+            b.mesh=new T.Mesh(inst.geometry,sheer);b.mesh.userData.prefab=true;
+            b.mesh.matrixAutoUpdate=false;b.mesh.matrix.copy(b.matrix);
+            root.add(b.mesh);
+          }
+          b.mesh.visible=true;
+        }else{
+          const slot=inst.count++;
+          if(group.slots[slot]!==b.matrix){
+            group.slots[slot]=b.matrix;
+            inst.setMatrixAt(slot,b.matrix);group.dirty=true;
+          }
+        }
+      }
+      for(const group of tile.batches){
+        group.inst.visible=group.inst.count>0;
+        if(group.dirty)group.inst.instanceMatrix.needsUpdate=true;
       }
       tile.landmark?.update(FogArt.reduced()?0:clock,player,inView,t);
       tile.gate.children[0].children[0].material=(Math.abs(t.field.gate.x-player.x)<2.16&&
@@ -1982,16 +2041,19 @@ function seaDock(root,t,x,z){
         if(wall)wall.visible=show;
       }
     }
-    function showMobs(t,player,ease,dt){
+    function showMobs(t,zone,player,ease,dt){
       for(const m of t.field.mobs){
         if(m.dead||(m.x-player.x)**2+(m.z-player.z)**2>144||!inView(m.x,m.z,2,4))continue;
         // 署名：Codex（OpenAI）｜2026-12-25｜同一支路观察不同物种时换用对应轻量模型。
-        const key=t.x+','+t.y+'/'+m.id+'/'+m.kind;
+        const key=zone+'/'+m.id;
         let unit=units.get(key);
+        if(unit&&unit.kind!==m.kind){retireUnit(key,unit);unit=null}
         if(!unit){
           unit=createFoe(m.kind);scene.add(unit.foe);
+          unit.zone=zone;unit.kind=m.kind;
           unit.foeModel.rotation.y=m.face??0;units.set(key,unit);
         }
+        unit.mob=m;
         const {foe,foeModel,alert,foeAura}=unit;
         const chasing=m.state==='chase', drift=sin(clock*(chasing?9.3:3.45)+m.x*.24);
         foe.visible=true;foe.position.set(m.x,.055,m.z);
@@ -2012,10 +2074,11 @@ function seaDock(root,t,x,z){
     // 署名：Codex（OpenAI）｜2026-12-24｜将焦点移至人物肩部，给头顶交互点和门塔留出画幅。
     const tmp=new V(),slope=.695,eye=32,focus=1.45;
     // 署名：Codex（OpenAI）｜2026-12-25｜最大镜头范围 34.8 × 37.5，额外留出雨线的长度和亮点半径。
+    // 署名：Codex（OpenAI）｜2026-12-26｜竖屏按水平视距展开，天气覆盖随正交视锥变化。
     const weatherTilt=1/Math.tan(slope);
     const inView=(x,z,ex,ez)=>Math.abs(x-cx)<cam.right+ex&&Math.abs(z-cz)<cam.top/sin(slope)+ez;
     function camera(player,dt,jump){
-      const w=canvas.clientWidth||W,h=canvas.clientHeight||H;
+      const w=canvas.clientWidth||W||1,h=canvas.clientHeight||H||1;
       if(w!==W||h!==H){
         W=w;H=h;gl.setSize(w,h,false);
       }
@@ -2025,21 +2088,43 @@ function seaDock(root,t,x,z){
       const target=cl(player.view??1,.85,1.2);
       view=jump||Math.abs(view-target)<.0003?target:view+(target-view)*(1-Math.exp(-dt*16));
       const height=cl(14*H/W,min(12.03,29*H/W),20)*view;
-      cam.top=height*.5;cam.bottom=-cam.top;cam.right=cam.top*W/H;cam.left=-cam.right;
+      cam.right=height*.5*W/H;
+      if(W<H){
+        cam.right=max(7.5*view,cam.right);
+        // 最近档视距为 6.375，限制横向跟随滞后，让 6.2 警戒圈两侧仍可见。
+        const lag=cam.right-6.3;
+        cx=cl(cx,player.x-lag,player.x+lag);
+      }
+      cam.left=-cam.right;cam.top=cam.right*H/W;cam.bottom=-cam.top;
       cam.position.set(cx,focus+eye*sin(slope),cz+eye*cos(slope));cam.lookAt(cx,focus,cz);
       cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
     }
+    // 导航图和 3D 共用输入入口。丢失期间必须同步切换绘制、投影和反投影。
+    let lastRun=null,flat=null;
+    const spare=display?null:document.getElementById?.('flatWorld');
+    const watch=preview??FogClimate.watchGL(gl,canvas,lost=>{
+      if(display||dead)return;
+      if(lost){
+        for(const [key,unit] of units)retireUnit(key,unit);
+      }else{
+        W=H=0;canvas.hidden=false;
+        if(spare)spare.hidden=true;
+      }
+      if(lastRun)draw(lastRun,0)
+    });
     function project(x,z,y=0){
+      if(watch.lost&&flat)return flat.project(x,z,y);
       tmp.set(x,y,z).project(cam);
       return {x:W*(1+tmp.x)*.5,y:H*(1-tmp.y)*.5};
     }
     function unproject(x,y){
+      if(watch.lost&&flat)return flat.unproject(x,y);
       return {x:cx+(2*x/W-1)*cam.right,z:cz+((2*y/H-1)*cam.top-focus*cos(slope))/sin(slope)};
     }
     // 宝箱的临时表现与永久领取标记分离，跳过、重进或取消均不参与掉落判定。
     let opening=null;
     function openChest(t){
-      if(t.chest||FogArt.reduced()||!lands.has(t.x+','+t.y))return 0;
+      if(watch.lost||t.chest||FogArt.reduced()||!lands.has(t.x+','+t.y))return 0;
       opening={tile:t,at:clock};
       return 880;
     }
@@ -2079,29 +2164,52 @@ function seaDock(root,t,x,z){
     function reset(){
       shutChest();
       for(const land of lands.values())retire(land.root);
-      for(const unit of units.values())retire(unit.foe);
-      lands.clear();units.clear();
+      for(const [key,unit] of units)retireUnit(key,unit);
+      lands.clear();known.clear();
     }
     function draw(r,dt){
       if(dead||!r?.hero)return;
+      lastRun=r;
+      if(watch.lost){
+        if(spare&&window.flatExpedition){
+          if(!canvas.hidden)canvas.hidden=true;
+          if(spare.hidden)spare.hidden=false;
+          flat??=window.flatExpedition(spare);flat.draw(r)
+        }
+        return
+      }
       const player=r.hero,jump=current!==r.seed;
       dt=cl(dt||0,0,.115);clock+=dt;
       if(jump){reset();current=r.seed;actor.rotation.y=player.face||0}
       camera(player,dt,jump);
       const ease=1-Math.exp(-dt*15);
       const env=FogArt.sky(r);
-      climate.update(env,clock,player.x,player.z,40,44,FogArt.reduced(),gl.getPixelRatio(),cx,cz-focus*weatherTilt,weatherTilt);
+      // 按同一窗口的最远档确定天气周期，滚轮缩放时雨线不跟着地面收放。
+      const span=2.4/view;
+      climate.update(env,clock,player.x,player.z,max(20,cam.right*span+5.2),max(26,cam.top*span/sin(slope)+6),
+        FogArt.reduced(),gl.getPixelRatio(),cx,cz-focus*weatherTilt,weatherTilt);
       shadow.scale.x=1+.54*env.dusk;
       shadow.position.x=sin(env.hour*tau/24)*(.18+env.dusk*.35);
       shadow.position.z=-.12-env.dusk*.24;
-      const known=new Set(r.tiles.map(t=>t.x+','+t.y));
+      known.clear();
+      for(const t of r.tiles)known.set(t.x+','+t.y,t);
+      // 同种子重新开局、换层与移除地块时，不能把旧区块或旧怪物留在场景树里。
+      for(const [key,tile] of lands)if(known.get(key)?.field!==tile.field){
+        retire(tile.root);lands.delete(key);
+      }
       for(const {foe} of units.values())foe.visible=false;
-      for(const [i,t] of r.tiles.entries())if(t.field){
-        drawTile(t,i,player,r.seed,known);showMobs(t,player,ease,dt);
+      for(const [key,t] of known)if(t.field){
+        drawTile(t,t===r.tiles[0],player,r.seed,key);
+        if(lands.has(key))showMobs(t,key,player,ease,dt);
       }
       // 过界时先保留相邻地表，折返时无需重新生成。
       for(const [key,tile] of lands)if(!tile.root.visible&&(clock-tile.used>16||lands.size>5)){
         retire(tile.root);lands.delete(key);
+      }
+      // 隐藏的活体仍可返回。死亡、改换物种、移出名册或所属地块回收时则立即释放。
+      for(const [key,unit] of units){
+        const field=lands.get(unit.zone)?.field,m=unit.mob;
+        if(!field||m.dead||m.kind!==unit.kind||!field.mobs.includes(m))retireUnit(key,unit);
       }
       hero.position.set(player.x,.07,player.z);
       marker.visible=!!r.waypoint;
@@ -2113,7 +2221,7 @@ function seaDock(root,t,x,z){
       actor.rotation.y+=Math.atan2(sin(face-actor.rotation.y),cos(face-actor.rotation.y))*ease;
       const job=r.job||'scout';
       if(member?.id!==job){
-        actor.clear();member=FogActors.actor(job,false,2.93,3.12);
+        member?.dispose?.();actor.clear();member=FogActors.actor(job,false,2.93,3.12);
         actor.add(member.body);canvas.dataset.actor=job
       }
       member.step(dt*(1+walk*.35),walk);
@@ -2124,13 +2232,31 @@ function seaDock(root,t,x,z){
       hero.visible=marker.visible=false;
       exhibit=FogShowcase({T,gl,scene,cam,canvas,climate,landmarks,retire,g,p,rock,disc,cyl,bake,box,specimen,palettes,light});
     }
+    function park(home=false){
+      if(dead||display)return;
+      lastRun=null;W=H=0;
+      if(flat&&spare){spare.width=spare.height=1}
+      if(!watch.lost)gl.setSize(1,1,false);
+      gl.renderLists?.dispose();
+      if(home){
+        reset();current=null;member?.dispose?.();member=null;actor.clear();
+        for(const sample of specimens.values())sample.geometry.dispose();
+        specimens.clear()
+      }
+    }
     function dispose(){
       if(dead)return;
-      dead=true;reset();exhibit?.clear();climate.dispose();retire(burst);retire(hero);retire(marker);
+      lastRun=null;flat?.dispose();if(!preview)watch.dispose();
+      dead=true;reset();member?.dispose?.();member=null;exhibit?.clear();climate.dispose();retire(burst);retire(hero);retire(marker);
       for(const sample of specimens.values())sample.geometry.dispose();
-      specimens.clear();glowTex.dispose();mat.dispose();sheer.dispose();gl.dispose();
-      if(display)gl.forceContextLoss();
+      specimens.clear();glowTex.dispose();mat.dispose();sheer.dispose();
+      if(preview)preview.dispose();
+      else{gl.dispose();if(display)gl.forceContextLoss?.()}
     }
-    return {draw,project,unproject,dispose,openChest,shutChest,exhibit};
+    if(exhibit){
+      const show=exhibit.draw;
+      exhibit.draw=(env,dt,reduced)=>{if(!dead&&!watch.lost)show(env,dt,reduced)}
+    }
+    return {draw,project,unproject,dispose,park,openChest,shutChest,exhibit};
   };
 })();

@@ -1,8 +1,21 @@
 
+// 署名：Codex（OpenAI）｜2026-12-27｜按来源校验、迁移并复验三路存档，统一 0.17.0 导出及本机选档。
+// 署名：Codex（OpenAI）｜2026-12-26｜回放中的奖励也先验编号，避免无效历史记录进入迁移。
+// 署名：Codex（OpenAI）｜2026-12-26｜校验旧卷编号、战斗快照、法盾分层及分段跳伤，迁移后按现役名册复验。
+// 署名：Codex（OpenAI）｜2026-12-26｜兼容原版导出，校验三个自由栏、书架容量和法术状态。
 // 署名：Codex（OpenAI）｜2026-12-25｜离线版与网页版共用的完整存档文件、损坏检测及导入前校验。
 (function(root){
 'use strict';
-const format='fogbound-save',version=1,gameVersion='0.16.0',maxBytes=8*1024*1024;
+const format='fogbound-save',version=1,gameVersion='0.17.0',maxBytes=8*1024*1024;
+const keyId='fogbound-v170';
+const sources=[
+ {key:keyId,format,gameVersion,label:'v0.17.0'},
+ {key:'fogbound-v150-beacon',format,gameVersion:'0.16.0',label:'主线 v0.16.0'},
+ {key:'fogbound-v160-spells',format,gameVersion:'0.16.0-skills',label:'技能版 v0.16.0'},
+ {key:'fogbound-delf-fr-v1',format:'fogbound-delf-fr-save',gameVersion:'0.15.2',label:'独立 DELF v0.15.2'}
+];
+const [current,,skills,delf]=sources;
+const history=['0.13.0','0.14.0','0.15.0','0.15.1','0.15.2','0.15.3'];
 const map=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const list=(x,max=65536)=>Array.isArray(x)&&x.length<=max;
 const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -72,15 +85,18 @@ function question(q){
  check(map(q)&&word(q.id)&&['A','B','C'].includes(q.mode)&&typeof q.stem==='string'&&typeof q.key==='string'&&q.key.length>0,'题目');
  if(q.mode!=='C')check(strings(q.options)&&q.options.length===4&&q.options.includes(q.key),'选项')
 }
+const bookKey=k=>String(+k)===k&&grade(+k);
 function study(s){
  check(map(s)&&grade(s.band)&&map(s.cards)&&map(s.logs)&&map(s.groups),'学习计划');
+ if(s.auto!=null)check(['off','uk','us'].includes(s.auto),'英语发音');
+ if(s.autoFr!=null)check(['off','fr','slow'].includes(s.autoFr),'法语发音');
  for(const [id,m] of Object.entries(s.cards)){
    check(word(id)&&map(m)&&(m.due==null||Number.isSafeInteger(m.due)),'复习卡');
    if(m.forms!=null)check(map(m.forms)&&Object.values(m.forms).every(x=>map(x)&&int(x.right)&&int(x.wrong)),'练习统计')
  }
- for(const log of Object.values(s.logs))check(map(log)&&Object.values(log).every(map),'学习记录');
+ for(const log of Object.values(s.logs))check(map(log)&&Object.entries(log).every(([k,v])=>bookKey(k)&&map(v)),'学习记录');
  for(const [band,g] of Object.entries(s.groups)){
-   check(grade(+band)&&map(g)&&list(g.items,5)&&g.items.length&&list(g.queue,5)&&
+   check(bookKey(band)&&map(g)&&list(g.items,5)&&g.items.length&&list(g.queue,5)&&
      g.queue.every(i=>int(i,0,g.items.length-1))&&['show','back','ask','checked'].includes(g.phase),'学习分组');
    for(const t of g.items){
      check(map(t)&&word(t.id)&&int(t.tries),'学习词条');
@@ -90,19 +106,61 @@ function study(s){
    else check(g.queue.length&&(g.phase!=='checked'||g.items[g.queue[0]].question),'复测位置')
  }
 }
-function battle(b){
+const resolve=id=>root.FogSpells?.resolveId(id)??id;
+function skill(id,source){
+ if(typeof id!=='string')return;
+ const art=root.FogArts.byId[source===skills?resolve(id):id];
+ if(!art?.spell||source===skills||source===current)return art
+}
+const validSlot=(id,k,source)=>{
+ const art=skill(id,source);
+ return !!art&&(art.spell?k>=2:art.slot===k+1)
+};
+const equipped=(ids,source)=>list(ids,5)&&ids.length===5&&ids.every((id,k)=>
+ id==null||ids.indexOf(id)===k&&validSlot(id,k,source));
+function magic(m,b,source){
+ check(map(m)&&map(m.uses)&&Object.entries(m.uses).every(([id,n])=>skill(id,source)?.spell&&int(n))&&
+   int(m.barrier,0,40)&&num(m.ttl,0,4)&&(m.barrier>0)===(m.ttl>0)&&
+   (!has(m,'raised')||typeof m.raised==='boolean'),'法术状态');
+ if(source!==skills||has(m,'layers')){
+   const a=m.layers;
+   check(list(a,40)&&a.every((l,i)=>map(l)&&int(l.hp,1,40)&&num(l.left,0,4)&&l.left>0&&
+     (!i||l.left>=a[i-1].left))&&a.reduce((sum,l)=>sum+l.hp,0)===m.barrier&&
+     m.ttl===(a[0]?.left??0)&&(!m.barrier||source===skills||m.raised===true),'法盾分层')
+ }
+ check(list(m.queue,512)&&m.queue.every(q=>map(q)&&['burn','regen','summon'].includes(q.kind)&&
+   int(q.i,0,b.foes.length-1)&&int(q.times,1,3)&&q.interval===(q.kind==='summon'?2:1)&&
+   num(q.left,0,q.interval)&&q.left>0&&
+   (has(q,'parts')?list(q.parts,3)&&q.parts.length===q.times&&q.parts[0]===q.n&&
+     q.parts.every(n=>int(n,0,1000)):int(q.n,1,1000))),'法术队列')
+}
+function battle(b,source){
  check(map(b)&&int(b.level,1,10)&&enemy(b.enemy)&&typeof b.seed==='string'&&
    list(b.foes,3)&&int(b.target,0,b.foes.length-1)&&int(b.n)&&int(b.ok)&&map(b.stats)&&
    num(b.elapsed,0,1e9)&&int(b.charge,0,5)&&[null,'win','lose'].includes(b.over),'战斗');
+ // 旧战使用原来的倍率和读条，校验范围但不按新版公式重算。
+ if(b.growth!=null){
+   const g=b.growth;
+   check(map(g)&&(g.count==null||int(g.count))&&[g.hp,g.damage].every(x=>x==null||Number.isFinite(x)&&x>0),'战斗倍率')
+ }
  for(const f of b.foes)check(map(f)&&enemy(f.kind??b.enemy)&&Number.isFinite(f.hp)&&num(f.max,1,1e6)&&
-   num(f.left,-.001,1e7)&&map(f.intent)&&typeof f.intent.name==='string'&&num(f.intent.duration,.001,1e7),'敌人');
+   num(f.left,-.001,1e7)&&map(f.intent)&&typeof f.intent.name==='string'&&num(f.intent.duration,.001,1e7)&&
+   (f.intent.damage==null||num(f.intent.damage,0,1e7)),'敌人');
+ if(b.arts!=null)check(map(b.arts)&&equipped(b.arts.ids,source)&&list(b.arts.counts,5)&&
+   b.arts.counts.length===5&&b.arts.counts.every(n=>int(n))&&map(b.arts.bank),'本战招式');
+ if(b.lessonDrops!=null)check(list(b.lessonDrops,255)&&b.lessonDrops.every(id=>skill(id,source)),'本战书卷');
+ if(b.band!=null)check(grade(b.band),'战斗词书');
+ if(b.magic!=null){
+   check(source===skills||source===current,'法术来源');
+   magic(b.magic,b,source)
+ }
  check(list(b.deck,25)&&b.deck.length===25&&b.deck.every(word)&&list(b.order,25)&&b.order.length===25&&
    b.order.every(id=>b.deck.includes(id))&&list(b.wrong,25)&&b.wrong.every(word)&&map(b.errors)&&Object.keys(b.errors).every(word),'战斗词库');
  question(b.q);
  if(b.enemy==='clockmaker')check(list(b.deep?.queue,8)&&b.deep.queue.length>0,'钟匠招式');
  if(b.enemy==='whale')check(map(b.deep),'雾海回放')
 }
-function station(s){
+function station(s,source){
  check(map(s),'哨站');
  for(const k of ['ranks','gifts','records','used','words','cards','members','traces'])if(s[k]!=null)check(map(s[k]),'哨站');
  if(s.traces)check(Object.values(s.traces).every(a=>list(a)&&a.every(zone)),'观察记录');
@@ -111,7 +169,7 @@ function station(s){
  if(s.album)check(list(s.album.ids,3)&&s.album.ids.every(i=>zone(i)&&s.cards?.[i]),'集册');
  if(s.paths)check(list(s.paths,3)&&s.paths.every(p=>list(p?.tiles,31)&&p.tiles.every(map)),'哨站路线');
  if(s.timeline)check(list(s.timeline.events,64)&&s.timeline.events.every(row=>list(row)&&row.length>=2),'战斗记录');
- if(s.replay)battle(s.replay)
+ if(s.replay)battle(s.replay,source)
 }
 const spot=x=>map(x)&&num(x.x,-4096,4096)&&num(x.z,-4096,4096);
 function tile(t){
@@ -140,17 +198,18 @@ function voyage(s){
    list(s.port.seq,3)&&s.port.seq.every(i=>int(i,0,2)),'失铃关栈')
 }
 // 署名：Codex（OpenAI）｜2026-12-25｜保留旧局规则，校验书架、领悟进度、三选一与终幕传承。
-function lessons(r){
- const s=r.learning,arts=root.FogArts.byId;
- const ids=a=>list(a,159)&&new Set(a).size===a.length&&a.every(id=>has(arts,id));
- const source=v=>typeof v==='string'&&v.length>0&&v.length<=80;
+function lessons(r,source){
+ const s=r.learning;
+ const max=Object.keys(root.FogArts.byId).length+(source===skills?Object.keys(root.FogSpells?.aliases||{}).length:0);
+ const ids=a=>list(a,max)&&new Set(a).size===a.length&&a.every(id=>skill(id,source));
+ const sourceName=v=>typeof v==='string'&&v.length>0&&v.length<=80;
  const place=v=>int(v,0,r.tiles.length-1);
  check(map(s)&&int(s.serial)&&int(s.tier,0,3)&&map(s.records)&&map(s.offers)&&ids(s.known)&&ids(s.books),'技能书架');
  const all=[...s.known,...s.books],waiting=new Set();
  check(ids(all)&&all.length===Object.keys(s.records).length,'已学招式');
  for(const id of all){
    const x=s.records[id],known=s.known.includes(id);
-   check(map(x)&&source(x.source)&&place(x.step)&&int(x.miss)&&list(x.done,3)&&x.done.every(word)&&
+   check(map(x)&&sourceName(x.source)&&place(x.step)&&int(x.miss)&&list(x.done,3)&&x.done.every(word)&&
      new Set(x.done).size===x.done.length&&(x.done.length===3)===known&&(x.last==null||word(x.last)),'领悟记录');
    if(x.q!=null){
      question(x.q);
@@ -158,8 +217,8 @@ function lessons(r){
    }else check(x.token==null,'领悟题号')
  }
  for(const [k,o] of Object.entries(s.offers)){
-   check(/^[a-zA-Z0-9_-]{1,96}$/.test(k)&&map(o)&&o.key===k&&place(o.step)&&source(o.source)&&ids(o.ids)&&int(o.ids.length,1,3)&&
-     (o.bequest==null||typeof o.bequest==='boolean')&&(!o.bequest||o.ids.every(id=>arts[id].boss==='whale')),'技能书奖励');
+   check(/^[a-zA-Z0-9_-]{1,96}$/.test(k)&&map(o)&&o.key===k&&place(o.step)&&sourceName(o.source)&&ids(o.ids)&&int(o.ids.length,1,3)&&
+     (o.bequest==null||typeof o.bequest==='boolean')&&(!o.bequest||o.ids.every(id=>skill(id,source).boss==='whale')),'技能书奖励');
    if(o.chosen!=null)check(o.ids.includes(o.chosen)&&(o.bequest||all.includes(o.chosen)),'已选书卷');
    else{
      check(o.ids.length>1,'待选书卷');
@@ -168,28 +227,29 @@ function lessons(r){
      }
    }
  }
- check(list(r.arts,5)&&r.arts.length===5&&r.arts.every((id,i)=>id==null||s.known.includes(id)&&arts[id].slot===i+1),'招式装配');
+ check(equipped(r.arts,source)&&r.arts.every(id=>id==null||s.known.includes(id)),'招式装配');
  const b=r.battle;
  if(b?.lessonKey!=null)check(has(s.offers,b.lessonKey)&&b.over==='win'&&s.offers[b.lessonKey].step===b.step,'战后选书');
  if(b?.lessonDrops!=null)check(ids(b.lessonDrops)&&b.lessonDrops.every(id=>all.includes(id)),'战后书卷')
 }
-function run(r){
+function run(r,source){
  check(map(r)&&!r.training&&typeof r.seed==='string'&&r.seed.length>0&&int(r.level,1,10)&&
    (r.band==null||grade(r.band))&&(r.job==null||member(r.job))&&num(r.maxHp,1,1e6)&&num(r.hp,0,r.maxHp)&&
    num(r.gold,0,1e12)&&Number.isFinite(r.atk)&&int(r.rerolls)&&typeof r.done==='boolean'&&
    map(r.stats)&&int(r.stats.ok)&&int(r.stats.bad)&&int(r.stats.kills),'远征');
  check(list(r.tiles,31)&&int(r.pos,0,r.tiles.length-1),'地图位置');
  r.tiles.forEach(tile);
- if(r.learning!=null)lessons(r);
+ if(r.learning!=null)lessons(r,source);
  if(r.hero!=null)check(spot(r.hero),'角色坐标');
  check(list(r.relics,256)&&r.relics.every(relic)&&list(r.stamps,7)&&r.stamps.every(stamp),'遗物或印记');
  if(r.relicPool!=null)check(list(r.relicPool,256)&&r.relicPool.every(relic),'本局遗物池');
- if(r.arts)check(list(r.arts,5)&&r.arts.every(id=>id==null||has(root.FogArts.byId,id)),'招式');
+ if(r.arts)check(list(r.arts,5)&&r.arts.every(id=>id==null||skill(id,source)),'招式');
  if(r.gear)check(map(r.gear.slots)&&Object.values(r.gear.slots).every(id=>id==null||gear(id))&&list(r.gear.owned,512)&&r.gear.owned.every(gear),'装备');
  if(r.station)check(map(r.station)&&map(r.station.ranks)&&list(r.station.picks,2)&&map(r.station.log)&&map(r.station.used),'随行服务');
  if(r.trade!=null){
    const t=r.trade;
    check(map(t)&&(!t.log||list(t.log)&&t.log.every(map))&&
+     (!t.books||list(t.books)&&t.books.every(id=>skill(id,source)))&&
      (!t.shops||map(t.shops)&&Object.values(t.shops).every(s=>map(s)&&map(s.goods)&&map(s.sold))),'商路')
  }
  if(r.sea!=null)voyage(r.sea);
@@ -197,10 +257,20 @@ function run(r){
    check(!r.battle&&r.mechanism.pos===r.pos&&int(r.mechanism.token)&&typeof r.mechanism.id==='string','机关');
    question(r.mechanism.question)
  }
- if(r.battle!=null){battle(r.battle);check(r.battle.step===r.pos,'战斗位置')}
+ if(r.battle!=null){battle(r.battle,source);check(r.battle.step===r.pos,'战斗位置')}
 }
-function validate(p){
+function validPhrases(p){
+ if(root.FogDialogue?.validatePhrases)return root.FogDialogue.validatePhrases(p)===true;
+ // core 不依赖对白模块。只允许偏好、表达编号和三种布尔进度，不收录原文。
+ return map(p)&&Object.keys(p).every(k=>k==='mode'||k==='states')&&
+   ['bilingual','en','zh'].includes(p.mode)&&map(p.states)&&
+   Object.entries(p.states).every(([id,s])=>/^EX[1-4]-[0-9]{4}$/.test(id)&&map(s)&&
+     Object.keys(s).length>0&&Object.entries(s).every(([k,v])=>['heard','spoken','revisited'].includes(k)&&v===true))
+}
+function validate(p,source=current){
  check(map(p)&&map(p.journal)&&map(p.ledger)&&Object.hasOwn(p,'run'),'玩家');
+ for(const field of ['expeditionBand','trialBand'])if(p[field]!=null)check(grade(p[field]),'词书');
+ if(has(p,'phrases'))check(validPhrases(p.phrases),'表达记录');
  for(const entry of Object.values(p.journal))check(map(entry)&&int(entry.count)&&(entry.by==null||map(entry.by)),'错词');
  check(Object.values(p.ledger).every(n=>int(n)),'晶砂');
  if(p.job!=null)check(member(p.job),'队员');
@@ -209,16 +279,113 @@ function validate(p){
  for(const k of ['art','upgrades','wildLog','ascent'])if(p[k]!=null)check(map(p[k]),'哨站设置');
  if(p.ascent)check(int(p.ascent.cleared,0,10),'难度');
  if(p.seaRoutes)check(map(p.seaRoutes)&&Object.values(p.seaRoutes).every(route),'已完成航线');
- if(p.station!=null)station(p.station);
+ if(p.station!=null)station(p.station,source);
  if(p.station?.scrollTier!=null)check(int(p.station.scrollTier,0,3),'技能传承');
  if(p.nextLesson!=null)check(p.nextLesson==='choose'||typeof p.nextLesson==='string'&&/^X5-[123]$/.test(p.nextLesson),'吞雾鲸传承');
  if(p.study!=null)study(p.study);
- if(p.run!==null)run(p.run)
+ if(p.run!==null)run(p.run,source)
+}
+// 同名合并后，优先保留当前战斗中的位置，其次保留现役编号原本的位置。
+const uniqueIds=ids=>[...new Set(ids.map(resolve))];
+function migrateSlots(ids,preferred){
+ const output=ids.map(()=>null);
+ for(const id of uniqueIds(ids.filter(Boolean))){
+   const indices=ids.flatMap((old,i)=>old&&resolve(old)===id?[i]:[]);
+   const k=indices.find(i=>preferred?.[i]===id)??indices.find(i=>ids[i]===id)??indices[0];
+   output[k]=id
+ }
+ return output
+}
+function migrateBattle(b){
+ if(!b)return;
+ // 费用和主攻类型可能已改变，先用原槽位还原敌人的取样，再处理退役编号。
+ root.FogSpecialMoves?.normalizeSamples?.(b);
+ if(b.arts)b.arts.ids=migrateSlots(b.arts.ids);
+ if(b.lessonDrops)b.lessonDrops=uniqueIds(b.lessonDrops);
+ if(!b.magic)return;
+ const m=root.FogSpells.normalize(b.magic);
+ if(m.barrier)m.raised=true;
+ const uses={};
+ for(const [old,n] of Object.entries(m.uses)){
+   const id=resolve(old);
+   uses[id]=(uses[id]||0)+n
+ }
+ m.uses=uses
+}
+function migrateLessons(s){
+ // 已学优先。多本待学书同名时保留答题进度最高的一份，平局优先保留当前题。
+ const records={},known=uniqueIds(s.known);
+ const learned=new Set(known),books=uniqueIds(s.books).filter(id=>!learned.has(id));
+ for(const old of [...s.known,...s.books]){
+   const id=resolve(old),x=s.records[old],prev=records[id];
+   if(!prev||x.done.length>prev.done.length||
+      x.done.length===prev.done.length&&(x.token||0)>(prev.token||0))records[id]=x
+ }
+ Object.assign(s,{known,books,records});
+ const owned=new Set([...known,...books]),reserved=new Map();
+ function claim(o,id){
+   o.ids=[id];o.chosen=id;
+   if(!owned.has(id)){
+     owned.add(id);books.push(id);
+     records[id]={source:o.source,step:o.step,done:[],miss:0}
+   }
+   reserved.delete(id)
+ }
+ // 只剩一本时沿用单卷直接入书架规则。全部重复时保留原奖励键，不重复发奖。
+ for(const o of Object.values(s.offers)){
+   o.ids=uniqueIds(o.ids);
+   if(o.chosen!=null){o.chosen=resolve(o.chosen);continue}
+   if(o.bequest)continue;
+   const free=o.ids.filter(id=>!owned.has(id)&&!reserved.has(id));
+   if(free.length>1){
+     o.ids=free;
+     for(const id of free)reserved.set(id,o)
+   }else if(free.length===1)claim(o,free[0]);
+   else{
+     const id=o.ids.find(id=>owned.has(id))||o.ids[0],earlier=reserved.get(id);
+     if(earlier){
+       earlier.ids=earlier.ids.filter(other=>other!==id);
+       if(earlier.ids.length===1)claim(earlier,earlier.ids[0])
+     }
+     claim(o,id)
+   }
+ }
+}
+function upgrade(profile,source){
+ inspect(profile);
+ validate(profile,source);
+ const p=JSON.parse(JSON.stringify(profile));
+ if(source===delf)importDelf(p);
+ if(source===skills){
+   const r=p.run;
+   migrateBattle(p.station?.replay);
+   if(r){
+     migrateBattle(r.battle);
+     if(r.arts)r.arts=migrateSlots(r.arts,r.battle?.arts?.ids);
+     if(r.learning)migrateLessons(r.learning);
+     if(r.trade?.books)r.trade.books=uniqueIds(r.trade.books)
+   }
+ }
+ // 普通旧局按需创建空法术状态。此处不进入开局、施法、发书或结算路径。
+ inspect(p);
+ validate(p);
+ size(JSON.stringify(p));
+ return p
+}
+// 保留技能分支已使用的原位接口。先在独立副本完成全部校验。
+function migrateSkills(profile){
+ return Object.assign(profile,upgrade(profile,skills))
 }
 function stringify(profile){
- // 与自动存档使用同一 JSON 快照，不携带 DOM、函数或暂存的 undefined 字段。
- const file={format,version,gameVersion,exportedAt:new Date().toISOString(),profile:JSON.parse(JSON.stringify(profile))};
- inspect(file.profile);validate(file.profile);
+ // 技能分支也会直接传入尚未迁移的原始快照。现役快照不重排、不改写。
+ const snapshot=decode(JSON.stringify(profile));
+ inspect(snapshot);
+ const oldId=id=>has(root.FogSpells?.aliases||{},id);
+ const oldSkill=Object.keys(snapshot?.run?.learning?.records||{}).some(oldId)||
+   [snapshot?.run?.battle,snapshot?.station?.replay].some(b=>b&&(
+     b.magic&&!has(b.magic,'layers')||Array.isArray(b.arts?.ids)&&b.arts.ids.some(oldId)));
+ const file={format,version,gameVersion,exportedAt:new Date().toISOString(),profile:oldSkill?upgrade(snapshot,skills):snapshot};
+ if(!oldSkill)validate(snapshot);
  file.checksum=checksum(file);
  const text=JSON.stringify(file);
  size(text);
@@ -232,6 +399,7 @@ function importDelf(p){
  p.expeditionBand=convert(p.expeditionBand??1);
  p.trialBand=convert(p.trialBand??1);
  if(p.run)p.run.band=convert(p.run.band??1);
+ if(p.run?.battle?.band!=null)p.run.battle.band=convert(p.run.battle.band);
  if(p.station?.replay)p.station.replay.band=convert(p.station.replay.band??1);
  if(s){
    s.band=convert(s.band);
@@ -240,28 +408,75 @@ function importDelf(p){
    for(const day of Object.keys(s.logs))s.logs[day]=moveBooks(s.logs[day])
  }
 }
-function parse(text){
+function decode(text){
  size(text);
- let f;
- try{f=JSON.parse(text.replace(/^\uFEFF/,''))}catch{fail('无法解析 JSON，请选择完整的游戏存档文件。')}
- const delf=map(f)&&f.format==='fogbound-delf-fr-save'&&f.gameVersion==='0.15.2';
- if(!map(f)||(!delf&&f.format!==format))fail('请选择由《逃出迷雾禁区》导出的存档。');
+ try{return JSON.parse(text.replace(/^\uFEFF/,''))}catch{fail('无法解析 JSON，请选择完整的游戏存档文件。')}
+}
+function parse(text){
+ const f=decode(text);
+ if(!map(f)||![format,delf.format].includes(f.format))fail('请选择由《逃出迷雾禁区》导出的存档。');
  if(Object.keys(f).some(k=>!['format','version','gameVersion','exportedAt','profile','checksum'].includes(k)))fail('存档含有不受支持的字段。');
- if(f.version!==version||!['0.13.0','0.14.0','0.15.0','0.15.1','0.15.2','0.15.3',gameVersion].includes(f.gameVersion))fail('存档版本不兼容，请使用 v0.13.0 至 v0.16.0 导出的文件。');
+ let source=sources.find(s=>s.format===f.format&&s.gameVersion===f.gameVersion);
+ if(!source&&f.format===format&&history.includes(f.gameVersion))source={label:'主线 v'+f.gameVersion};
+ if(f.version!==version||!source)fail('存档版本不兼容，请检查游戏版本和存档格式。');
  if(typeof f.exportedAt!=='string'||!Number.isFinite(Date.parse(f.exportedAt))||
    new Date(f.exportedAt).toISOString()!==f.exportedAt)fail('存档时间无效。');
+ // 先核对原文件，不能对迁移后的副本计算旧校验值。
  inspect(f.profile);
  if(checksum(f)!==f.checksum)fail('存档校验失败，文件可能已损坏或被改动。');
- validate(f.profile);
- if(delf){importDelf(f.profile);validate(f.profile)}
- return {profile:f.profile,exportedAt:f.exportedAt}
+ return {profile:upgrade(f.profile,source),exportedAt:f.exportedAt,gameVersion:f.gameVersion,format:f.format,label:source.label}
 }
-root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
+// 本机键保存未封包的 JSON。按来源键识别，绝不凭词书编号或词条前缀推断版本。
+function parseLocal(key,raw){
+ const source=sources.find(s=>s.key===key);
+ check(source,'本机来源');
+ return {key,label:source.label,profile:upgrade(decode(raw),source)}
+}
+function readLocal(storage){
+ const raw=storage.getItem(keyId),choices=[],invalid=[];
+ if(raw!==null){
+   try{return {raw,...parseLocal(keyId,raw),choices,invalid,blocked:false}}
+   catch{invalid.push(keyId)}
+ }
+ for(const source of sources.slice(1)){
+   const text=storage.getItem(source.key);
+   if(text===null)continue;
+   try{choices.push({...parseLocal(source.key,text),raw:text})}
+   catch{invalid.push(source.key)}
+ }
+ if(raw===null&&choices.length===1){
+   const {profile,key,label}=choices[0];
+   return {raw,profile,key,label,choices:[],invalid,blocked:false}
+ }
+ return {raw,choices,invalid,blocked:raw!==null||choices.length>1}
+}
+root.FogSaveCodec=Object.freeze({keyId,gameVersion,stringify,parse,maxBytes,migrateSkills,readLocal,parseLocal});
 })(window);
 
 // 署名：Codex（OpenAI）｜2026-12-25｜八地微气候、雾色、天光和随身灯。时钟只随探索推进。
 (() => {
   'use strict';
+  // 署名：Codex（OpenAI）｜2026-12-26｜跟随 Three 重建上下文，按可见面积限制天气粒子，保留实例坐标。
+  // Three 自己恢复 GPU 状态。业务层只切换兼容画面，避免重建场景或重复注册事件。
+  function watchGL(gl,canvas=gl.domElement,changed){
+    let lost=!!gl.getContext?.()?.isContextLost?.();
+    function set(value){
+      if(value===lost)return;
+      lost=value;
+      if(canvas?.dataset){
+        if(value)canvas.dataset.glLost='true';else delete canvas.dataset.glLost
+      }
+      changed?.(lost)
+    }
+    function lose(e){e.preventDefault();set(true)}
+    function restore(){set(false)}
+    canvas?.addEventListener?.('webglcontextlost',lose);
+    canvas?.addEventListener?.('webglcontextrestored',restore);
+    return {get lost(){return lost},dispose(){
+      canvas?.removeEventListener?.('webglcontextlost',lose);
+      canvas?.removeEventListener?.('webglcontextrestored',restore)
+    }}
+  }
   const names=['杉林细雨','带盐海风','红砂','泽畔流萤','麦芒飞絮','港口斜雨','漂浮晶屑','炉心余烬'];
   const tint=[0xb3dccc,0xb6e3e4,0xeab497,0x87bcc3,0xffdfab,0x9eb6cb,0xb1a9e3,0xde957a];
   const motes=[0xc7f5ff,0xe0ffff,0xffbb71,0x9aff9d,0xffeb87,0xbddeff,0x92fcff,0xff9b38];
@@ -282,7 +497,11 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       material.onBeforeCompile=shader=>{
         Object.assign(shader.uniforms,uniforms);
         shader.vertexShader='varying vec3 fieldPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-          fieldPos=(modelMatrix*vec4(transformed,1.0)).xyz;
+          #ifdef USE_INSTANCING
+            fieldPos=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz;
+          #else
+            fieldPos=(modelMatrix*vec4(transformed,1.0)).xyz;
+          #endif
           #include <project_vertex>`);
         shader.fragmentShader=`varying vec3 fieldPos;
           uniform vec3 skyTint,wanderer;
@@ -305,7 +524,7 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
     shade(mat);shade(sheer);
     const lamp=light(scene,0,1.3,0,0xffbb55,3,.19);
     // 署名：Codex（OpenAI）｜2026-12-25｜天气以固定世界坐标运动。只把视口外的粒子移到下一个周期。
-    // 探索窗口比常用镜头覆盖面积约大三倍，按面积保留原有的降雨和发光点密度。
+    // 阵列按原先的最大天气量预分配，缩小窗口时减少实际更新和绘制的数量。
     const density=display?.62:3.15;
     const mx=Math.ceil(190*density),pos=new Float32Array(mx*6),rain=new T.BufferGeometry();
     rain.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
@@ -316,6 +535,7 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
     const glints=new T.Points(sparks,new T.PointsMaterial({transparent:true,depthWrite:false,map:glowTex,blending:T.AdditiveBlending}));
     glints.frustumCulled=false;scene.add(glints);
     const frac=x=>x-Math.floor(x);
+    const driftByBiome=[2.2,4.2,3,.24,1.84,4.6,.18,.64];
     const seeds=Array.from({length:mx},(_,i)=>[frac(i*.618034),frac(i*.414214),frac(i*.738573),frac(i*.23077)]);
     function wrap(p,center,period){
       return p+period*Math.round((center-p)/period)
@@ -339,8 +559,9 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       const shower=k===0||k===5,wind=k===1||k===2||k===4;
       lines.visible=!!v&&(shower||wind)&&!reduced;glints.visible=!!v&&!shower&&!reduced;
       if(!lines.visible&&!glints.visible)return;
-      const count=Math.ceil(density*(shower?190:wind?72:91)*(.42+.58*v));
-      const drift=[2.2,4.2,3,.24,1.84,4.6,.18,.64][k];
+      const coverage=display?1:Math.min(1,w*d/(40*44));
+      const count=Math.ceil(coverage*density*(shower?190:wind?72:91)*(.42+.58*v));
+      const drift=driftByBiome[k];
       const gust=t*drift+.35*Math.sin(t*.81);
       const spanX=Math.max(8,w),spanZ=Math.max(8,d),height=display?7:9;
       for(let i=0;i<count;i++){
@@ -370,10 +591,11 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
     }
     return {shade,update,dispose};
   }
-  window.FogClimate={sky,names,tint,atmosphere};
+  window.FogClimate={sky,names,tint,atmosphere,watchGL};
 })();
 
 // 署名：Codex（OpenAI）｜2026-12-25｜八地原创乐谱、哨站与战斗配乐、环境声和交互音效。
+// 署名：Codex（OpenAI）｜2026-12-26｜按声部回收场景总线，静音停调度与卷积，处理手机解锁和预排音符撤销。
 // 以音频时钟排短队列，画面掉帧不改变节拍。调度参考 github.com/cwilso/metronome。
 (() => {
   'use strict';
@@ -456,10 +678,12 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
   window.createFogScore=function createFogScore(){
     const levels={enabled:true,music:.65,ambience:.6,effects:.8};
     let ctx,noise,channels,master,clock=null,current=null,mode='home',biome=0,weather=1,night=0;
-    let disposed=false,activated=false;
+    let disposed=false,activated=false,listening=false,room,wet,connected=false,stages=0;
     const waves={},voices=new Set(),lastHit=new Map();
     const hidden=()=>!!document.hidden;
-    const active=()=>!disposed&&levels.enabled&&!hidden()&&!!ctx;
+    const background=()=>levels.music>0||levels.ambience>0;
+    const audible=()=>levels.enabled&&(background()||levels.effects>0);
+    const active=()=>!disposed&&audible()&&!hidden()&&!!ctx;
     let seed=947;
     const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
     function gain(to,value){
@@ -486,19 +710,47 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       noise=ctx.createBuffer(1,Math.round(rate*3),rate);
       const samples=noise.getChannelData(0);
       for(let j=0;j<samples.length;j++)samples[j]=random()*2-1;
-      const room=ctx.createConvolver(),air=ctx.createBuffer(2,Math.round(rate*1.32),rate);
-      for(let side=0;side<2;side++){
-        const data=air.getChannelData(side);let prev=0;
-        for(let j=Math.round(.019*rate);j<data.length;j++){
-          prev=.68*prev+.32*(random()*2-1);
-          data[j]=prev*(1-j/data.length)**3;
-        }
+    }
+    // 只在首次播放配乐时生成脉冲。保留干声线路，关闭配乐时让卷积完全退出音频图。
+    function reverb(on){
+      if(on===connected)return;
+      if(!on){
+        channels.music.disconnect(room);room.disconnect();connected=false;
+        return;
       }
-      room.buffer=air;
-      channels.music.connect(room); room.connect(gain(master,.26));
+      if(!room){
+        const rate=ctx.sampleRate,air=ctx.createBuffer(2,Math.round(rate*1.32),rate);
+        room=ctx.createConvolver();wet=gain(master,.26);
+        for(let side=0;side<2;side++){
+          const data=air.getChannelData(side);let prev=0;
+          for(let j=Math.round(.019*rate);j<data.length;j++){
+            prev=.68*prev+.32*(random()*2-1);
+            data[j]=prev*(1-j/data.length)**3;
+          }
+        }
+        room.buffer=air;
+      }
+      channels.music.connect(room);room.connect(wet);connected=true;
+    }
+    function suspend(){
+      if(ctx?.state==='running')ctx.suspend().then(()=>{
+        // 在 suspend 完成前又返回前台或取消静音。
+        if(active())unlock();
+      }).catch(()=>{});
     }
     function sleepIfMuted(){
-      if(!levels.enabled&&!voices.size&&ctx?.state==='running')ctx.suspend().catch(()=>{});
+      if(!disposed&&!audible()&&!voices.size)suspend();
+    }
+    function disconnectStage(stage){
+      stage.bus.disconnect();stage.air.disconnect();stage.intro.disconnect();
+      stage.bus=stage.air=stage.intro=null;
+      // 结算静默时等所有交叉淡出的场景都结束，再撤下共享混响。
+      if(--stages===0)reverb(false);
+    }
+    function shorten(voice,deadline){
+      if(voice.end<=deadline)return;
+      voice.end=Math.max(voice.start,deadline);
+      voice.source.stop(voice.end);
     }
     function route(bus,source,pan,start,end,nodes=[]){
       const amp=ctx.createGain();
@@ -510,10 +762,22 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       }
       tail.connect(bus);
       // 总线在切场时淡出，旧发声器最迟在淡出结束时回收。
-      const voice={source,bus,end}; voices.add(voice);
-      source.onended=()=>{voices.delete(voice);tail.disconnect();source.disconnect();sleepIfMuted()};
-      source.start(start);source.stop(end);
+      const stage=bus===channels.effects?null:current;
+      if(stage)stage.pending++;
+      // 远期音符由包络决定发声时刻。音源至多预排 70ms，80ms 静音窗口内即可安全撤下。
+      const voice={source,bus,stage,end,start:Math.min(start,ctx.currentTime+.07)};
+      voices.add(voice);
+      source.onended=()=>{
+        if(!voices.delete(voice))return;
+        source.onended=null;source.disconnect();
+        for(const node of nodes)node.disconnect();
+        amp.disconnect();if(tail!==amp)tail.disconnect();
+        if(stage&&--stage.pending===0&&stage.retired)disconnectStage(stage);
+        sleepIfMuted();
+      };
+      amp.gain.value=0;
       amp.gain.setValueAtTime(.00001,start);
+      source.start(voice.start);source.stop(end);
       return amp.gain;
     }
     function tone(bus,name,t,f,dur,level,pan=0,slide=0){
@@ -689,15 +953,16 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       if(clock!==null){clearInterval(clock);clock=null}
     }
     function fade(stage){
-      if(!stage)return;
+      if(!stage||stage.retired)return;
+      stage.retired=true;
+      if(!stage.pending){disconnectStage(stage);return}
       for(const bus of [stage.bus,stage.air,stage.intro])ease(bus.gain,0,.075);
       const until=ctx.currentTime+.42;
-      for(const v of voices)if(v.bus!==channels.effects&&v.end>until){
-        v.source.stop(until);v.end=until;
-      }
+      // 由最后一个 ended 断开三条总线。后台暂停音频时钟，不用墙钟提前截掉尾音。
+      for(const v of voices)if(v.stage===stage)shorten(v,until);
     }
     function schedule(){
-      if(!active()||!current||ctx.state!=='running')return;
+      if(!active()||!current||!background()||ctx.state!=='running')return;
       const s=current,now=ctx.currentTime,step=30/s.song.bpm;
       // 长帧之后跨过错过的音符，不在恢复时补打一串鼓。
       if(s.next<now-.04){
@@ -716,12 +981,16 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       }
     }
     function start(){
-      if(!active()||clock!==null)return;
+      if(!active()||ctx.state!=='running')return;
       const song=lookup(mode,biome);
       if(!song)return;
+      reverb(levels.music>0);
+      if(!background()||clock!==null)return;
       if(!current){
         const next=ctx.currentTime+.028;
-        current={song,next,index:0,wind:next,turn:0,bus:gain(channels.music,.07),air:gain(channels.ambience,0),intro:gain(channels.effects,1)};
+        current={song,next,index:0,wind:next,turn:0,pending:0,retired:false,
+          bus:gain(channels.music,.07),air:gain(channels.ambience,0),intro:gain(channels.effects,1)};
+        stages++;
         ease(current.bus.gain,1,mode==='field' ? .26 : .14);
         ease(current.air.gain,1,.37);
       }
@@ -736,20 +1005,40 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
       mode=next;biome=zone(i);
       start();
     }
+    function listen(on){
+      if(listening===on||on&&disposed)return;
+      listening=on;
+      for(const name of gestures){
+        if(on)document.addEventListener(name,unlock,true);
+        else document.removeEventListener(name,unlock,true);
+      }
+    }
+    function audioState(){
+      if(!ctx||disposed)return;
+      if(ctx.state==='running'){
+        listen(false);
+        if(hidden())suspend();else if(audible())start();else sleepIfMuted();
+      }else{
+        halt();
+        if(active())listen(true);
+      }
+    }
     function unlock(){
       if(disposed)return;
       activated=true;
-      if(!levels.enabled||hidden())return;
+      if(!audible()||hidden())return;
       if(!ctx){
         const Audio=window.AudioContext||window.webkitAudioContext;
         if(!Audio)return;
-        try{ctx=new Audio();init()}catch{ctx?.close().catch(()=>{});ctx=null;return}
+        try{ctx=new Audio();init();ctx.onstatechange=audioState}
+        catch{ctx?.close().catch(()=>{});ctx=null;return}
       }
-      if(ctx.state!=='running')ctx.resume().catch(()=>{});
-      start();
+      if(ctx.state!=='running')ctx.resume().then(audioState,()=>{if(active())listen(true)});
+      if(ctx.state==='running')audioState();
     }
     function set(changes={}){
-      const before=levels.enabled;
+      if(disposed)return;
+      const before=levels.enabled,wasAudible=audible();
       if(typeof changes.enabled==='boolean')levels.enabled=changes.enabled;
       for(const key of ['music','ambience','effects']){
         const v=clamp(changes[key],levels[key]);
@@ -758,38 +1047,58 @@ root.FogSaveCodec=Object.freeze({stringify,parse,maxBytes});
         if(!levels[key]&&current&&key==='ambience')current.wind=ctx.currentTime+.01;
         levels[key]=v;
       }
-      if(levels.enabled===before||disposed)return;
-      if(ctx)ease(master.gain,levels.enabled ? .88 : 0,.012);
-      if(levels.enabled){if(activated)unlock()}
-      else{
-        halt();fade(current);current=null;
-        if(ctx)for(const v of voices)if(v.end>ctx.currentTime+.08){
-          v.end=ctx.currentTime+.08;v.source.stop(v.end);
-        }
-        sleepIfMuted();
+      if(!ctx){
+        // 首次交互发生在静音状态时，等本次控件事件完成后再尝试解锁。
+        if(activated&&!wasAudible&&audible())Promise.resolve().then(unlock);
+        return;
       }
+      if(levels.enabled!==before)ease(master.gain,levels.enabled ? .88 : 0,.012);
+      if(!levels.enabled||!levels.music)reverb(false);
+      if(!background())halt();
+      if(!audible()){
+        halt();fade(current);current=null;
+        const deadline=ctx.currentTime+.08;
+        for(const v of voices)shorten(v,deadline);
+        sleepIfMuted();return;
+      }
+      // 仅音效模式仍可即时响应按键，不再保留音乐和环境声的排程。
+      if(!background()&&current){
+        const deadline=ctx.currentTime+.08;
+        for(const v of voices)if(v.stage&&v.bus!==v.stage.intro)shorten(v,deadline);
+      }
+      if(!wasAudible)unlock();else start();
     }
     function visibility(){
       if(hidden()){
-        halt();
-        if(ctx)ctx.suspend().catch(()=>{});
+        halt();suspend();
       }else if(activated)unlock();
     }
     function dispose(){
       if(disposed)return;
-      disposed=true;halt();
-      for(const name of gestures)document.removeEventListener(name,unlock,true);
+      disposed=true;halt();listen(false);
       document.removeEventListener('visibilitychange',visibility);
-      if(ctx)ctx.close().catch(()=>{});
-      voices.clear();current=null;ctx=null;
+      if(ctx){
+        ctx.onstatechange=null;
+        for(const voice of voices)voice.source.onended();
+        if(current)disconnectStage(current);
+        reverb(false);ctx.close().catch(()=>{});
+        for(const name of Object.keys(waves))delete waves[name];
+      }
+      lastHit.clear();current=ctx=channels=master=room=wet=noise=null;
     }
     const gestures=['pointerdown','keydown','touchend','click'];
-    for(const name of gestures)document.addEventListener(name,unlock,true);
+    listen(true);
     document.addEventListener('visibilitychange',visibility);
     return {scene,fx,set,unlock,dispose,track:(mode,i=0)=>lookup(mode,i)?.title||'静音'};
   };
 })();
 
+/* 署名：Antigravity（Google DeepMind）｜2026-12-27｜三方合并 v0.17.0-core 主程序：集成技能法术战斗与反馈、三路存档启动接线及局内默认开启自动发音。 */
+// 署名：Codex（OpenAI）｜2026-12-26｜本机旧卷迁移失败时保留原档，战斗栏展示同一施放预览与反制类型。
+// 署名：Codex（OpenAI）｜2026-12-26｜定时伤害按事件呈现，避免同帧连续音效，实战与手册显示分段盾。
+// 署名：Codex（OpenAI）｜2026-12-26｜清晰标明试炼场当前搭配并记录法术栏位。
+// 署名：Codex（OpenAI）｜2026-12-26｜战斗栏、战报和法术反馈，区分持续效果与敌人出招。
+// 署名：Codex（OpenAI）｜2026-12-26｜独立技能版存档、入场预览与玩法说明。
 /* Codex（OpenAI）｜2026-12-24｜双幕离线冒险、试炼、图鉴、恢复与触屏输入。 */
 /* 署名：Codex（OpenAI）｜2026-12-25｜独立预览存档，接通三类探索任务、路线预览、五件遗物和战斗反馈。 */
 (()=>{
@@ -845,7 +1154,8 @@ const relicNames=Object.fromEntries(Object.getOwnPropertyNames(window.RELICS).ma
 // 署名：Codex（OpenAI）｜2026-12-25｜合并商路、招式、声景、分区推演，优先继承哨站灯火，旧版与分支存档只读。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 新局研习、战斗栏、战利品与旧存档继承。
 // 署名：Codex（OpenAI）｜2026-12-25｜雾灯初航独立练习、操作提示与实战，保留正式冒险。
-const keys=new Set(),keyId='fogbound-v150-beacon';
+// 署名：Codex（OpenAI）｜2026-12-27｜在队员和哨站初始化前选定统一档，待选或异常时暂停写入。
+const keys=new Set(),keyId=window.FogSaveCodec.keyId;
 const training={shield:'basic',attack:'overload'};
 let trialSeed='',equipped;
 const siteInfo={camp:['heart','营火 · 休息',1.65],cart:['bag','补给车 · 搜索',1.95],tower:['bolt','晶塔 · 充能',2.65]};
@@ -906,12 +1216,13 @@ function growthLine(next=false){
 const seed=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 let profile={run:null,ledger:{},journal:{},sound:true},r=null,world=null,arena=null,screen='home',practice=false,modalKey='',dismiss=null,level=1,last=0,savedAt=0,storageOK=true,chosen=null,trialEnemy='boss',queueSave=0;
 // 署名：Codex（OpenAI）｜2026-12-25｜两种发行版沿用原存档，导入与跨窗口写入分开保护。
-let diskProfile=null,saveFrozen=false,storageConflict=false;
+let saveStart=null,diskProfile=null,saveFrozen=false,storageConflict=false,skillLoadError=false;
 try{
- diskProfile=localStorage.getItem(keyId);
- const d=JSON.parse(diskProfile);
- const previous=d?null:JSON.parse(localStorage.getItem('fogbound-v140-scrolls')||localStorage.getItem('fogbound-v130-voyage')||localStorage.getItem('fogbound-v120-united')||localStorage.getItem('fogbound-v120-lights')||localStorage.getItem('fogbound-v120-soundscapes')||localStorage.getItem('fogbound-v112-caravan-v1')||localStorage.getItem('fogbound-v112-arts1')||localStorage.getItem('fogbound-v112-soundscapes')||localStorage.getItem('fogbound-v112-wilds')||localStorage.getItem('fogbound-v111-relics')||localStorage.getItem('fogbound-v110-expedition')||localStorage.getItem('fogbound-v105-mechanism')||localStorage.getItem('fogbound-v105-wordgrades')||localStorage.getItem('fogbound-v104-collection')||localStorage.getItem('fogbound-v103-outpost'));
- if(d?.journal&&d?.ledger)profile=d;
+ saveStart=window.FogSaveCodec.readLocal(localStorage);
+ diskProfile=saveStart.raw;
+ const previous=saveStart.blocked||saveStart.profile?null:JSON.parse(localStorage.getItem('fogbound-v140-scrolls')||localStorage.getItem('fogbound-v130-voyage')||localStorage.getItem('fogbound-v120-united')||localStorage.getItem('fogbound-v120-lights')||localStorage.getItem('fogbound-v120-soundscapes')||localStorage.getItem('fogbound-v112-caravan-v1')||localStorage.getItem('fogbound-v112-arts1')||localStorage.getItem('fogbound-v112-soundscapes')||localStorage.getItem('fogbound-v112-wilds')||localStorage.getItem('fogbound-v111-relics')||localStorage.getItem('fogbound-v110-expedition')||localStorage.getItem('fogbound-v105-mechanism')||localStorage.getItem('fogbound-v105-wordgrades')||localStorage.getItem('fogbound-v104-collection')||localStorage.getItem('fogbound-v103-outpost'));
+ if(saveStart.blocked)skillLoadError=true;
+ else if(saveStart.profile)profile=saveStart.profile;
  else if(previous?.journal&&previous?.ledger)profile=previous;
  else{
    const last=JSON.parse(localStorage.getItem('fogbound-v102-expedition'));
@@ -939,7 +1250,10 @@ try{
      if(old?.journal&&old?.ledger)profile={journal:old.journal,ledger:old.ledger,upgrades:old.upgrades,sound:old.sound??true,run:null}
    }
  }
-}catch{storageOK=false}
+}catch{
+ storageOK=false;
+ skillLoadError=true
+}
 Crew.init(profile);
 function recruit(word='',secret=false){
  if(practice||!r)return;
@@ -960,7 +1274,7 @@ function syncProfile(){
  return profile
 }
 function save(){
- if(saveFrozen||r?.induction)return;
+ if(saveFrozen||skillLoadError||r?.induction)return;
  syncProfile();savedAt=performance.now();
  if(storageConflict)return;
  try{
@@ -970,6 +1284,7 @@ function save(){
    diskProfile=current;storageOK=true
  }catch{storageOK=false}
 }
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜开场演出结束后补播首题自动发音，并在声音与画面设置页开放英/法自动发音偏好。
 // 署名：Codex（OpenAI）｜2026-12-25｜场景调度、八地巡览与混音设置，构建时放入 app.js 作用域。
 const score=createFogScore(), options=profile.art??={};
 for(const [key,base] of Object.entries({music:.57,ambience:.44,effects:.75})){
@@ -999,7 +1314,19 @@ const FogArt=window.FogArt={
 };
 // 署名：Codex（OpenAI）｜2026-12-25｜第三到第五幕沿用主线首领的音乐与演出计时。
 const bossScene=b=>b&&/^(?:boss|hawks|furnaceLord|clockmaker|whale|L0[1-8])$/.test(b.enemy);
+// 署名：Codex（OpenAI）｜2026-12-26｜按现有切幕信号归还预览画布，缩减隐藏场景的绘图缓冲。
+let lastScreen;
 function music(){
+  if(lastScreen!==screen){
+    if(lastScreen){
+      studio?.stop();
+      if(gallery)endGallery();
+      if(lastScreen==='home')hub?.park();
+      if(lastScreen==='combat')arena?.park?.();
+      if(screen!=='explore')world?.park?.(screen==='home')
+    }
+    lastScreen=screen
+  }
   const sky=FogArt.sky(r), b=r?.battle;
   score.scene(screen==='home'?'home':screen==='explore'?'field':b?.over?'silent':bossScene(b)?'boss':'battle',sky.biome,sky);
 }
@@ -1030,7 +1357,10 @@ function endFilm(){
   else{
     arena.skip();
     if(kind==='end')result();
-    else if(!document.hidden)drawArena()
+    else if(!document.hidden){
+      drawArena();
+      if(kind==='intro'&&screen==='combat'&&!modalKey&&r?.battle&&!r.battle.over&&r.battle.q?.mode==='A')speakWord(G.rows.get(r.battle.q.id))
+    }
   }
 }
 function filmFrame(t){
@@ -1044,9 +1374,13 @@ function artSettings(){
   const flags=[['cycle','昼夜交替','探索 8 分钟为一天，关闭后固定在正午'],
     ['weather','群系天气','随地区和时间改变粒子与环境声'],
     ['reduced','减弱动态效果','跳过登场、结算和开箱演出，关闭飘动粒子']];
+  const vp=study.voicePrefs();
+  const voiceRow=(lang,title,hint,opts,cur)=>`<div class="artVoice"><div><span>${title}</span><small>${hint}</small></div><div class="artVoicePicks" role="group" aria-label="${title}">${opts.map(([v,label])=>btn(label,'autoVoice:'+lang+':'+v,'studyPick','aria-pressed="'+(cur===v)+'"')).join('')}</div></div>`;
   dialog('artSettings','OUTPOST   /   STUDIO','声音与画面',`
     <div class="artOptions">
-      ${btn(icon(profile.sound?'sound':'mute')+'<span>游戏声音<small>英美发音可单独点读，读词时会压低配乐</small></span><strong>'+(profile.sound?'开启':'静音')+'</strong>','master','artRow','aria-pressed="'+!!profile.sound+'"')}
+      ${btn(icon(profile.sound?'sound':'mute')+'<span>游戏声音<small>读词时自动压低配乐，自动发音偏好可单独开关</small></span><strong>'+(profile.sound?'开启':'静音')+'</strong>','master','artRow','aria-pressed="'+!!profile.sound+'"')}
+      ${voiceRow('en','英语自动发音','书屋背词、战斗、机关与技能研习同步生效',[['off','关闭'],['uk','英式'],['us','美式']],vp.en)}
+      ${voiceRow('fr','法语自动发音','使用设备法语语音，书屋与冒险同步生效',[['off','关闭'],['fr','常速'],['slow','慢速']],vp.fr)}
       ${ranges.map(([k,label])=>`<label class="sliderRow">${label}<input type="range" data-channel="${k}" min="0" max="100" aria-label="${label}" value="${Math.round(options[k]*100)}"><output>${Math.round(options[k]*100)}%</output></label>`).join('')}
       ${flags.map(([k,label,help])=>btn('<span>'+label+'<small>'+help+'</small></span><strong>'+(options[k]?'开启':'关闭')+'</strong>','toggleArt:'+k,'artRow','aria-pressed="'+options[k]+'"')).join('')}
     </div><div class="actions">${btn('试听音效','audition')+main('完成','close')}</div>`,collection.settings);
@@ -1067,6 +1401,11 @@ const accounts=[
  '炉火熄了，表针还在动。老师傅走之前，总会再听一遍管道里的回声。'
 ];
 const tourIcons=['leaf','tide','bell','star','signal','gate','diamond','bolt'];
+let galleryObserver;
+function endGallery(){
+  galleryObserver?.disconnect();galleryObserver=null;
+  gallery?.dispose();gallery=null
+}
 function showGallery(){
   dialog('gallery','FIELD NOTES    /    08','八地巡览',`
     <nav id="tourNav" aria-label="群系">${G.cfg.biomes.map((label,i)=>btn(icon(tourIcons[i])+label,'tour:'+i,'tourTab')).join('')}</nav>
@@ -1083,10 +1422,27 @@ function showGallery(){
         ${btn('试炼场 · 挑战当地领主'+icon('arrow'),'tourFight','action primary')}
       </div>
     </div>`,()=>{
-      gallery?.dispose();gallery=null;music();close()
+      endGallery();music();close()
     },true);
-  try{gallery=createWorld($('exhibit'),true)}
+  let preview;
+  try{
+    const box=$('diorama'),note=document.createElement('div');
+    note.className='no3D';note.hidden=true;note.textContent='正在恢复三维画面，仍可选择地区和试听音乐。';
+    box.append(note);
+    preview=hub.borrow($('exhibit'),lost=>{
+      note.hidden=!lost;
+      if(!lost)gallery?.exhibit.draw(tourSky(),0,options.reduced)
+    });
+    if(!preview)throw Error('未能取得哨站三维画布');
+    gallery=createWorld(preview.canvas,true,preview);
+    // 直接切换面板或由其他操作关闭时也要归还画布。
+    if(typeof MutationObserver!=='undefined'){
+      galleryObserver=new MutationObserver(()=>{if(!box.isConnected){endGallery();music()}});
+      galleryObserver.observe($('panel'),{childList:true})
+    }
+  }
   catch(error){
+    endGallery();preview?.dispose();
     console.warn('巡览无法创建三维场景',error);
     $('diorama').innerHTML='<div class="no3D">当前浏览器未能开启 WebGL 2。<br>你仍可以阅读八地笔记、试听音乐。</div>'
   }
@@ -1137,6 +1493,9 @@ const toast=(txt)=>message('toast',txt);
 const deckName=()=>r.pos===0?'起始营地':G.cfg.biomes[r.tiles[r.pos].biome];
 // 署名：Codex（OpenAI）｜2026-12-24｜接入可移动内衬、路线印、试摆与 B 键，兼容原有冒险存档。
 const P=createPack(G);
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜接入 v0.17.0 非阻塞 Native 押运与黑市确认对白钩子（window.FogDialogue?.scene），合入账本转义修复与技能书架特性；法语局与未加载对白模块时完全保持原流程。
+// 署名：Codex（OpenAI）｜2026-12-26｜商人书架显示法术及其装配位置，满栏时跳转招式录选择替换。
+// 署名：Codex（OpenAI）｜2026-12-26｜转义账本格号、收支与余额，修正待学书卷的研习提示。
 // 署名：Codex（OpenAI）｜2026-12-26｜货物委托的商人交付说明跟随本局语种。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 购书后可直接领悟，并从学习页返回原柜台的技能书架。
 // 署名：Codex（OpenAI）｜2026-12-25｜接入 v0.12.0 柜台、随行手册换招提示与独立试逛。
@@ -1148,6 +1507,8 @@ const counter=((adventure)=>{
  const tints={supply:'#ffc178',rover:'#7fdfd2',black:'#e4a2ec',local:'#b6e292'};
  const marks=['leaf','tide','bolt','bell','signal','bag','diamond','gate'];
  let r,tab,remote,focus,shown,armed,notice,demo=false;
+ let dlgSession=null,freightStage='',lastFreight=null,dlgChoices=[],dlgLines=[];
+ const currentProfile=()=>typeof profile!=='undefined'?profile:null;
  // 试逛在本闭包内独立建局。外层冒险、队员进度和存档都不指向这个对象。
  const fair=[['supply',0,0],['rover',4,2],['black',7,4],...G.cfg.biomes.map((_,b)=>['local',b,5])];
  function booth(i){
@@ -1155,7 +1516,7 @@ const counter=((adventure)=>{
    const merchant={id:'fair-'+i,type,biome,tile,x:0,z:0};
    r.tiles=Array.from({length:tile+1},()=>({biome,field:{mobs:[]},cleared:true}));
    r.tiles[tile].field.merchant=merchant;r.pos=tile;
-   market.open(r);tab='buy';focus=armed=notice='';paint()
+   market.open(r);tab='buy';focus=armed=notice='';freightStage='';lastFreight=null;paint()
  }
  function sample(){
    demo=true;remote=false;r=G.start('caravan-preview',1);delete r.learning;r.hp=68;r.gold=300;r.rerolls=2;
@@ -1173,19 +1534,22 @@ const counter=((adventure)=>{
    }).join('')+'</div>'
  }
  function leave(){
-   if(armed){armed='';paint();return}
+   if(armed){armed='';if(freightStage==='deposit')freightStage='errand';paint();return}
    if(demo){demo=false;r=null;collection.settings()}else close()
  }
  const coin=v=>'<span class="mtNum">'+icon('coin')+v+'</span>';
  const material=n=>'<span class="mtPart">'+icon('diamond')+n+'</span>';
  const count=v=>(v>0?'+':'')+v;
- const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  const art=o=>{
    if(o.gearId)return gearArt(o.gearId);
    if(o.relicId)return relicArt(o.relicId);
    if(o.bookId){
-     const b=FogManuals.books[o.bookId],color=['#6fb879','#42a6c0','#e07646','#9c76cc','#cf9744','#6491bf','#8573dc','#d35342'][b.biome];
-     return '<span class="mtBook" style="--cover:'+color+'">'+icon(marks[b.biome])+'<small>F'+b.slot+'</small></span>'
+     // 署名：Codex（OpenAI）｜2026-12-26｜远海书封沿用各航区代表色。
+     const b=FogManuals.books[o.bookId],color=['#6fb879','#42a6c0','#e07646','#9c76cc','#cf9744','#6491bf','#8573dc','#d35342'][b.biome]||window.FogSea?.zones[b.biome-8]?.color||'#68c7ce';
+     const mark=b.spell&&typeof FogSpellFX!=='undefined'?FogSpellFX.icon(FogArts.byId[o.bookId]):icon(marks[b.biome]);
+     const label=o.remove?'F'+(o.k+1):b.spell?'法术':(b.label||'F'+b.slot);
+     return '<span class="mtBook" style="--cover:'+color+'">'+mark+'<small>'+label+'</small></span>'
    }
    return '<span class="mtSeal">'+icon(o.icon||'coin')+'</span>'
  };
@@ -1208,7 +1572,7 @@ const counter=((adventure)=>{
  function ledger(){
    const log=r.trade.log,tot=log.reduce((s,o)=>{s[o.change>0?0:1]+=Math.abs(o.change);return s},[0,0]);
    return '<div class="mtLedger"><div class="line"><b>交易收入 '+tot[0]+' 金　支出 '+tot[1]+' 金</b><small>仅记录商人处收支</small></div>'+
-     (log.map(entry=>'<div class="mtEntry"><small>第 '+entry.tile+' 格</small><span><b>'+esc(entry.name)+'</b><small>'+esc(entry.shop)+(entry.info?' · '+esc(entry.info):'')+'</small></span><b class="'+(entry.change>0?'accent':'gold')+'">'+count(entry.change)+' 金</b><small>余 '+entry.balance+'</small></div>').join('')||'<p class="mtEmpty">还没有交易记录。</p>')+'</div>'
+     (log.map(entry=>'<div class="mtEntry"><small>第 '+esc(entry.tile)+' 格</small><span><b>'+esc(entry.name)+'</b><small>'+esc(entry.shop)+(entry.info?' · '+esc(entry.info):'')+'</small></span><b class="'+(entry.change>0?'accent':'gold')+'">'+esc(count(entry.change))+' 金</b><small>余 '+esc(entry.balance)+'</small></div>').join('')||'<p class="mtEmpty">还没有交易记录。</p>')+'</div>'
  }
  function enter(atShop=false){
    demo=false;r=adventure();
@@ -1216,12 +1580,14 @@ const counter=((adventure)=>{
    const m=atShop&&market.open(r);
    if(atShop&&!m){toast('走到摊位旁再交易。');return}
    market.init(r);remote=!m;focus=armed=notice='';tab=m?'buy':'routes';
+   freightStage='';lastFreight=null;
+   dlgSession=window.FogDialogue?.beginSession?.(currentProfile())||null;
    save();paint()
  }
  function reopen(){
    if(demo||screen!=='explore'||r!==adventure()||!r||r.battle||r.mechanism||r.done||practice)return;
    const id=shown.find(o=>o.ref===focus)?.bookId;
-   tab='books';armed=notice='';
+   tab='books';armed=notice='';freightStage='';lastFreight=null;
    focus=market.offers(r,remote).find(o=>o.section==='books'&&o.bookId===id)?.ref||'';
    paint()
  }
@@ -1230,6 +1596,53 @@ const counter=((adventure)=>{
    return btn('<i class="mtArt">'+art(o)+'</i><span><small>'+title(o)+'</small><b>'+o.name+'</b><strong>'+amount(o)+'</strong></span>',
      'tradePick:'+i,'mtWare'+(o.sold?' out':''),'aria-pressed="'+(focus===o.ref)+'"')
  }
+ function freightDialogue(o,m){
+   if(demo||!m||r.band>=5||!window.FogDialogue?.scene)return '';
+   const prof=Traders.profile(m);
+   const merchantSnap={id:m.id,tile:m.tile,type:m.type,biome:m.biome,away:!!m.away,who:prof.who,shop:prof.shop,title:prof.title};
+   const parcel=r.trade?.parcel||null;
+   let snap=null;
+   if(lastFreight){
+     snap={
+       ...lastFreight,
+       stage:freightStage||lastFreight.stage,
+       stock:shown.find(x=>x.kind==='stock'&&x.bonus?.heal&&!x.sold&&!x.disabled&&!x.blood)||null,
+       band:r.band,profile:currentProfile()
+     };
+   }else if(o.kind==='ship'){
+     snap={
+       step:r.tiles.length-1,from:merchantSnap,ship:o,
+       gold:r.gold,hp:r.hp,maxHp:r.maxHp,
+       stage:armed===o.ref?'deposit':(freightStage||'errand'),
+       band:r.band,profile:currentProfile()
+     };
+   }else if(o.kind==='deliver'&&parcel){
+     snap={
+       step:parcel.step,parcel:{...parcel},to:merchantSnap,deliver:o,
+       gold:r.gold,hp:r.hp,maxHp:r.maxHp,
+       stage:freightStage||'arrive',
+       band:r.band,profile:currentProfile()
+     };
+   }else if(o.blood>0){
+     snap={to:merchantSnap,bloodCost:o.blood,stage:'blood',band:r.band,profile:currentProfile()};
+   }
+   if(!snap)return '';
+   const dlg=window.FogDialogue.scene('freight',snap);
+   if(!dlg)return '';
+   const p=currentProfile();
+   if(dlg.exprIds?.length&&window.FogDialogue.mark?.(p,dlg.exprIds,'heard',dlgSession,r.band))save();
+   const lineIdx=dlg.en?dlgLines.push(dlg.en)-1:-1;
+   const speakBtn=lineIdx>=0?btn(icon('sound'),'tradeSay:'+lineIdx,'fogDlgSpeak','title="朗读英语" aria-label="朗读英语"'):'';
+   const rows=(dlg.choices||[]).map(c=>{
+     const idx=dlgChoices.push({choice:c,offer:o})-1;
+     return btn('<b lang="en">'+esc(c.en)+'</b>'+(dlg.showZh&&c.zh?'<small>'+esc(c.zh)+'</small>':''),'tradeDlg:'+idx,'fogDlgChoice')
+   }).join('');
+   return '<div class="fogDlg mtDlg" data-dlg="freight"><div class="fogDlgHead"><span class="fogDlgWho">'+esc(dlg.speaker)+(dlg.role?'<small>'+esc(dlg.role)+'</small>':'')+'</span>'+speakBtn+'</div>'+
+     (dlg.en?'<p class="fogDlgEn" lang="en">'+esc(dlg.en)+'</p>':'')+
+     (dlg.showZh&&dlg.zh?'<p class="fogDlgZh">'+esc(dlg.zh)+'</p>':'')+
+     (dlg.detail?'<p class="fogDlgNote">'+esc(dlg.detail)+'</p>':'')+
+     (rows?'<div class="fogDlgRows">'+rows+'</div>':'')+'</div>';
+ }
  function describe(o,m){
    const i=shown.indexOf(o),book=o.bookId&&FogManuals.books[o.bookId],relic=o.relicId&&window.RELICS[o.relicId];
    const detail=o.gearId&&FogForge.detail(r,o.gearId);
@@ -1237,10 +1650,10 @@ const counter=((adventure)=>{
    let extra='',comparison='',action=captions[o.kind]||(o.remove?'卸下技能书':'装备技能书');
    const pending=book&&r.learning?.books.includes(o.bookId);
    if(pending){
-     comparison='已收入待学书卷。现在可以开始领悟，也可稍后按 K 学习。'
+     comparison='已收入待学书卷。现在可以开始领悟，也可稍后按 L 研习。'
    }else if(book&&r.learning&&o.section==='buy'){
      comparison=o.disabled&&FogManuals.owned(r,o.bookId)?'按 K 查看本局招式与书卷。':
-       '购书后请先答题领悟，累计答对 3 题即可装入 F'+book.slot+'。当前招式会保留。'
+       '购书后累计答对 3 题即可领悟。'+(book.spell?'可装入 F3、F4 或 F5，优先填入空栏。':'可装入 '+(book.label||'F'+book.slot)+'。当前招式会保留。')
    }else if(book&&o.section==='buy'){
      const k=book.slot-1;
      const slot=['light','shield','attack','heal','jam'][k],value=r.station?.kit?.[slot];
@@ -1268,13 +1681,16 @@ const counter=((adventure)=>{
    const resources=o.section==='books'?(demo?'本局可以反复切换。':'换书会卸下同栏招式或随行手册。'):
      [o.price?'金币 '+r.gold+' → '+(r.gold-o.price):'',o.blood?'生命 '+fmt(r.hp)+' → '+fmt(r.hp-o.blood):'',
       o.scrapCost?'工料 '+r.trade.scrap+' → '+(r.trade.scrap-o.scrapCost):'',o.byTicket?'换货券 '+r.rerolls+' → '+(r.rerolls-1):''].filter(Boolean).join('　');
-   const footer=pending?btn(icon('book')+' 开始领悟','learnRead:'+o.bookId,'action primary mtStudy'):
+   const footer=o.choose?btn(icon('book')+' 选择替换 · K','tradePay:'+i,'action primary mtStudy'):
+     pending?btn(icon('book')+' 开始领悟','learnRead:'+o.bookId,'action primary mtStudy'):
      isArmed?'<div class="mtConfirm">'+btn('取消','tradeBack','action')+btn('确认'+action,'tradePay:'+i,'action primary')+'</div>':
      btn('<span>'+(o.disabled||action)+'</span><strong>'+price+'</strong>','tradePay:'+i,'action primary mtPay',o.disabled?'disabled':'');
+   const dlgCard=freightDialogue(o,m);
    return '<article class="mtReceipt"><div class="mtHead"><i class="mtArt">'+art(o)+'</i><div><small>'+title(o)+'</small><h3>'+o.name+'</h3></div></div>'+
      '<div class="mtDesc"><p>'+o.desc+'</p>'+extra+(comparison?'<p class="mtCompare">'+comparison+'</p>':'')+
      (o.blood?'<p class="mtWarn">黑市契约会扣除 12 点当前生命，护盾无法抵消。</p>':'')+
-     (o.kind==='ship'?'<p class="mtCompare">'+(r.band>=5?'Livrez au prochain nouvel étal.':'Deliver to the next new stall.')+'　送至下一处新摊位。</p>':'')+'</div>'+
+     (o.kind==='ship'?'<p class="mtCompare">'+(r.band>=5?'Livrez au prochain nouvel étal.':'Deliver to the next new stall.')+'　送至下一处新摊位。</p>':'')+
+     dlgCard+'</div>'+
      '<div class="mtTotal"><small>'+(isArmed?'确认后立即生效　':'')+(o.disabled?'':resources)+'</small>'+footer+'</div></article>'
  }
  function goods(m){
@@ -1301,6 +1717,7 @@ const counter=((adventure)=>{
    if(!m&&!remote){close();return}
    const p=m&&Traders.profile(m),parcel=r.trade.parcel;
    const el=$('panel'),scroll=el.querySelector('.mtItems')?.scrollTop||0;
+   dlgChoices=[];dlgLines=[];
    shown=market.offers(r,remote);
    const nav=Object.entries(sections).filter(([id])=>!remote||['books','routes','log'].includes(id)).map(([id,name])=>
        btn((demo&&id==='routes'?'换摊':r.learning&&id==='books'?'已购技能书':name)+(id==='books'&&r.trade.books?.length?' '+r.trade.books.length:''),'tradeTab:'+id,'mtTab','aria-pressed="'+(tab===id)+'"')).join('');
@@ -1328,20 +1745,45 @@ const counter=((adventure)=>{
      if(i!==r.pos){if(!F.travel(r,i))return true;explore();if(modalKey)return true}
      close();go('merchant');return true
    }
+   if(action==='tradeSay'){
+     if(dlgLines[+v])window.FogDialogue?.speak?.(dlgLines[+v]);
+     return true
+   }
+   if(action==='tradeDlg'){
+     const entry=dlgChoices[+v];
+     if(!entry)return true;
+     const {choice,offer}=entry;
+     if(choice.exprIds?.length&&window.FogDialogue?.mark?.(currentProfile(),choice.exprIds,'spoken',dlgSession,r.band))save();
+     freightStage=choice.next||'';
+     if(choice.gameAct==='arm'&&offer?.kind==='ship'&&!offer.disabled)armed=offer.ref;
+     else if(choice.next==='skip'){armed='';lastFreight=null}
+     else if(choice.next==='browse')lastFreight=null;
+     paint();return true
+   }
    const o=shown[+v];
    notice='';
-   if(action==='tradeTab'&&Object.hasOwn(sections,v)){tab=v;focus=armed=''}
-   else if(action==='tradePick'&&o){focus=o.ref;armed=''}
-   else if(action==='tradeBack'){armed=''}
+   if(action==='tradeTab'&&Object.hasOwn(sections,v)){tab=v;focus=armed='';freightStage='';lastFreight=null}
+   else if(action==='tradePick'&&o){focus=o.ref;armed='';freightStage='';lastFreight=null}
+   else if(action==='tradeBack'){armed='';if(freightStage==='deposit')freightStage='errand'}
    else if(action==='tradePay'&&o&&o.ref===focus&&!o.disabled){
+     if(o.choose){showArts('field',o.bookId);return true}
      if((o.blood||o.kind==='ship'||['sell','salvage','recast','enchant'].includes(o.kind))&&armed!==o.ref){
-       armed=o.ref
+       armed=o.ref;if(o.kind==='ship')freightStage='deposit'
      }else{
+       const m=remote?null:Traders.nearby(r),prof=m&&Traders.profile(m);
+       const prevParcel=r.trade?.parcel?{...r.trade.parcel}:null;
        const record=market.transact(r,o.ref,remote);
        if(record){
          sound('open');if(!demo){hud();save()}
          notice=record.name+'　'+(record.change?count(record.change)+' 金　':'')+record.info;
          if(!demo&&!storageOK)notice+=' · 未能写入本机存档';
+         if(!demo&&m&&o.kind==='ship'){
+           lastFreight={stage:'packed',step:r.tiles.length-1,from:{id:m.id,tile:m.tile,type:m.type,biome:m.biome,who:prof.who,shop:prof.shop,title:prof.title},ship:o};
+           freightStage='packed';
+         }else if(!demo&&m&&o.kind==='deliver'&&prevParcel){
+           lastFreight={stage:'paid',step:prevParcel.step,parcel:prevParcel,to:{id:m.id,tile:m.tile,type:m.type,biome:m.biome,who:prof.who,shop:prof.shop,title:prof.title},deliver:o};
+           freightStage='paid';
+         }else{freightStage='';lastFreight=null}
        }else notice='报价已变动，请重新选择。';
        focus=market.offers(r,remote).find(next=>next.id===o.id)?.ref||'';armed=''
      }
@@ -1353,11 +1795,21 @@ const counter=((adventure)=>{
 
 let editor=null;
 const collection=createCollection({run:()=>r,profile,G,P,icon,btn,main,dialog,close,pause,help,tools,save,sound,toast,hud,explore,result,view:()=>modalKey});
+// 署名：Codex（OpenAI）｜2026-12-27｜手册与自由栏互换时只清目标栏，保留主线自动发音。
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜新增局内自动发音与快捷播音按钮辅助函数，与书屋自动发音偏好联动。
 // 署名：Codex（OpenAI）｜2026-12-26｜法语冒险使用法语货签和快件投递线索。
 // 署名：Codex（OpenAI）｜2026-12-25｜灯树与仪式、书屋、出发面板及远征中的服务窗口。嵌入 app.js，与主程序共用存档和弹窗。
 const V=FogServices,ST=FogStation,has=(id)=>ST.has(r,id),used=id=>ST.used(r,id);
 const sharedUI={profile,G,btn,icon,main,close,dialog,toast,save,view:()=>modalKey,run:()=>r};
 const study=createStudy({...sharedUI,book});
+function speakWord(w){
+ if(!w)return;
+ const mode=study.autoFor(w);
+ if(mode&&mode!=='off')FogVoice.speak(w,mode)
+}
+function quickVoice(w){
+ return w?FogVoice.quickButton(w,study.voiceFor(w)):''
+}
 const station=createStation({...sharedUI,tools,hud,crystalBalance,services,train:practiceRecord});
 let encMode='',crewTrial=null,orderList=[],contractSerial=0;
 function learnAnswer(ans){
@@ -1502,13 +1954,13 @@ function services(){
  const note=(id)=>ST.dict[id]?.effect||'';
  const pick=(id)=>ST.dict[id]?.name||id;
  const credit=(id,fn)=>()=>{used(id);return fn()};
- const slotOpen=slot=>!r.learning||FogArts.slotReady(r,['light','shield','attack','heal','jam'].indexOf(slot));
+
  let cards='';
  for(const [id,desc] of Object.entries(V.manuals)){
   const [slot,kind]=desc;if(!has(id)&&!s.learned[id])continue;
   if(s.learned[id]){
    const active=s.kit[slot]===kind;
-   cards+=offer(pick(id)+(active?' · 已装入':slotOpen(slot)?' · 装入':' · 先领悟同栏招式'),()=>{if(active)delete s.kit[slot];else{FogArts.clearSlot(r,slot);s.kit[slot]=kind}},active||slotOpen(slot),active)
+   cards+=offer(pick(id)+(active?' · 已装入':' · 装入'),()=>{if(active)delete s.kit[slot];else{FogArts.clearSlot(r,slot);s.kit[slot]=kind}},true,active)
   }
  }
  if(cards)group('已学手册 · 再点一次卸下',row(cards));
@@ -1529,10 +1981,10 @@ function services(){
     }else s[ticket]=id;
     FogArts.clearSlot(r,slot);s.kit[slot]=kind;s.learned[id]=true;used(id);if(early)used('A05');
     return '已学习并装入 '+pick(id)
-   },slotOpen(slot))
+   })
   }
   if(at3&&ticket&&has('A06'))books+=offer('延至第 6 格门前',credit('A06',()=>{s.deferred=true}));
-  if(books)group(renew?'换招契约 · 替换第 3 格所学':!ticket?'换盾支架':'整备台 · 任选一本',text('先领悟对应栏位的技能，手册会替换同栏地方招式，原技能的专属改造暂停。已学内容可随时换回。')+row(books))
+  if(books)group(renew?'换招契约 · 替换第 3 格所学':!ticket?'换盾支架':'整备台 · 任选一本',text('选中手册即学会并装入对应栏位。原有招式会卸下，专属改造暂停。已学招式可按 K 换回。')+row(books))
  }
  let aid='';
  for(const [key,label,hp] of [['bandage','应急绷带',9],['oil','灯油',12],['med','行军药箱',22]]){
@@ -1692,8 +2144,13 @@ window.addEventListener('message',event=>{
  if(page&&event.source===page.contentWindow)dismiss?.()
 });
 
+// 署名：Codex（OpenAI）｜2026-12-27｜三路旧档预览选一，确认前复验并保护本机进度与备份。
+// 署名：Codex（OpenAI）｜2026-12-26｜区分独立技能版导出文件并标明旧存档的导入方向。
 // 署名：Codex（OpenAI）｜2026-12-25｜哨站与暂停菜单共用的存档预览、下载、恢复和跨窗口写入保护。
-const saveBackupKey=keyId+'-before-import',saveReceiptKey=keyId+'-receipt',codec=window.FogSaveCodec;
+const codec=window.FogSaveCodec,saveBackupKey=codec.keyId+'-before-import',saveReceiptKey=codec.keyId+'-receipt';
+// 总装在 Crew.init 之前读取 saveStart，待选择期间由启动入口暂停自动保存。
+const localChoices=typeof saveStart==='undefined'?[]:saveStart?.choices||[];
+const damagedSave=typeof saveStart!=='undefined'&&saveStart?.invalid.includes(codec.keyId);
 let importDraft=null,saveView=0;
 const saveConflictText='另一窗口已更新本机进度，当前窗口已停止写入。可先导出此窗口的进度，再刷新页面。';
 function saveChangedElsewhere(){
@@ -1707,6 +2164,12 @@ window.addEventListener('storage',e=>{
  try{if(localStorage.getItem(keyId)!==diskProfile)saveChangedElsewhere()}catch{storageOK=false}
 });
 function showSaveReceipt(){
+ if(localChoices.length||damagedSave){openSaveHub();return}
+ if(typeof saveStart!=='undefined'&&saveStart?.profile&&saveStart.raw===null){
+   save();
+   if(storageOK)message('toast','已继承'+saveStart.label+'，旧版存档已保留。',false,4700);
+   return
+ }
  try{
    const receipt=sessionStorage.getItem(saveReceiptKey);
    if(!receipt)return;
@@ -1743,16 +2206,20 @@ function openSaveHub(){
  ++saveView;importDraft=null;
  const backup=readBackup(),kind=window.FogPages?'网页版':'离线版';
  const tile=(iconName,title,note,action,disabled=false)=>btn(icon(iconName)+'<span><b>'+title+'</b><small>'+note+'</small></span>',action,'action saveTile',disabled?'disabled':'');
- dialog('saveHub','OUTPOST　/　'+kind+'　v0.16.0','存档管理',
-   saveSummary(syncProfile(),'本机进度')+
+ const localCards=localChoices.map((item,i)=>saveSummary(item.profile,item.label)+
+   btn('预览并继承 '+item.label,'savePick'+i,'action saveUndo',storageConflict?'disabled':'')).join('');
+ dialog('saveHub','OUTPOST　/　'+kind+'　v'+codec.gameVersion,localCards?'选择本机旧档':'存档管理',
+   (damagedSave?'<p class="saveWarn">本机新档无法读取，已暂停自动存档。确认替换前会另存损坏的原文。</p>':'')+
+   (localCards?'<p class="saveWarn">只继承所选进度，保留全部旧档。选择前暂停自动存档。</p>'+localCards:saveSummary(profile,'本机进度'))+
    '<div class="saveTools">'+tile('download','导出存档','下载 JSON 文件','saveExport')+
    tile('upload','导入存档','先预览，再决定是否替换','saveImport',storageConflict)+'</div>'+
    '<input id="saveFile" type="file" accept=".json,application/json" aria-label="选择游戏存档" hidden>'+
    (backup?btn(icon('retry')+'恢复上次导入前的进度'+icon('arrow'),'saveRestore','action saveUndo',storageConflict?'disabled':''):'')+
-   '<p class="saveTip">换设备或切换版本时，先导出文件，再在另一端导入。文件包含正式冒险、哨站养成、背词记录和设置。试炼对战不保存。</p>'+
+   '<p class="saveTip">可导入主线、独立技能版与独立 DELF 存档。文件包含正式冒险、哨站养成、背词记录和设置。试炼对战不保存。</p>'+
    '<div role="status" aria-live="polite" id="saveNote"></div>'+
    '<div class="actions">'+main('返回设置','close')+'</div>',()=>{++saveView;importDraft=null;collection.settings()});
  if(storageConflict)saveNotice(saveConflictText,true);
+ else if(localCards||damagedSave)saveNotice('可在设置 → 存档管理重新选择。选择前的临时进度不会自动保存。',true);
  else if(!storageOK)saveNotice('浏览器未能保存本机进度，请先导出文件。',true);
  else saveNotice('进度保存在此浏览器中，两端不会自动同步。');
  const input=$('saveFile');
@@ -1764,7 +2231,7 @@ function exportSave(){
    const json=codec.stringify(syncProfile());
    codec.parse(json);
    const day=new Date(),two=n=>String(n).padStart(2,'0');
-   const filename='Fogbound-v0.16.0-'+day.getFullYear()+two(day.getMonth()+1)+two(day.getDate())+'-'+two(day.getHours())+two(day.getMinutes())+two(day.getSeconds())+'.json';
+   const filename='Fogbound-v'+codec.gameVersion+'-'+day.getFullYear()+two(day.getMonth()+1)+two(day.getDate())+'-'+two(day.getHours())+two(day.getMinutes())+two(day.getSeconds())+'.json';
    const link=document.createElement('a');
    href=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}));
    link.download=filename;link.href=href;link.hidden=true;document.body.appendChild(link);
@@ -1794,37 +2261,48 @@ function checkSavePlayability(p){
  if(run.battle){G.loadout(run);G.skillPreview(run)}
  else{P.ensure(run);F.ensure(run);G.updateBadge(run)}
 }
-function previewSave(text,restore){
+function previewSave(text,restore,local=null){
  if(storageConflict)return;
- ++saveView;
+ ++saveView;importDraft=null;
  let data;
- try{data=codec.parse(text)}
+ try{data=local?codec.parseLocal(local.key,text):codec.parse(text)}
  catch(err){saveNotice((err?.message||'存档内容无法识别。')+' 本机进度未改变。',true);return}
  try{checkSavePlayability(data.profile)}
  catch{saveNotice('存档中有无法恢复的游戏数据。本机进度未改变。',true);return}
- importDraft={profile:data.profile,restore};
- dialog('saveCompare','SAVE　/　'+(restore?'RESTORE':'IMPORT'),restore?'恢复上次备份？':'导入这份存档？',
-  '<div class="saveCompare">'+saveSummary(profile,'当前 · 本机进度')+saveSummary(data.profile,(restore?'备份':'文件')+' · '+saveDate(data.exportedAt))+'</div>'+
-  '<p class="saveWarn">确认后将替换全部本机进度并重新载入哨站。两份存档不会合并。系统只保留最近一次替换前的备份。</p>'+
+ const label=local?data.label:(restore?'备份':'文件')+' · '+data.label+' · '+saveDate(data.exportedAt);
+ const action=restore?'恢复':local?'继承':'导入';
+ importDraft={text,restore,local,raw:diskProfile};
+ dialog('saveCompare','SAVE　/　'+(restore?'RESTORE':'IMPORT'),action+'这份存档？',
+  '<div class="saveCompare">'+saveSummary(profile,damagedSave||localChoices.length?'临时进度':'当前 · 本机进度')+saveSummary(data.profile,label)+'</div>'+
+  '<p class="saveWarn">确认后将整体载入所选进度，返回哨站。各版本进度不会合并。'+
+   (damagedSave?'损坏的新档原文会单独留存。':localChoices.length?'各旧档保持原样。':'只保留最近一次替换前的备份。')+'</p>'+
   '<div role="status" aria-live="polite" id="saveNote"></div>'+
-  '<div class="actions">'+btn('取消','close')+main(restore?'确认恢复':'确认导入','saveApply')+'</div>',openSaveHub,true)
+  '<div class="actions">'+btn('取消','close')+main('确认'+action,'saveApply')+'</div>',openSaveHub,true)
 }
 function applySave(){
  if(!importDraft||saveFrozen||storageConflict)return;
- const {profile:incoming,restore}=importDraft;
- let before,previous,backed=false;
+ const {text,restore,local,raw}=importDraft;
+ const backupKey=damagedSave?codec.keyId+'-unreadable':saveBackupKey;
+ let previous,backed=false;
  try{
-   if(localStorage.getItem(keyId)!==diskProfile){saveChangedElsewhere();return}
-   before=codec.stringify(syncProfile());
-   codec.parse(before);
-   previous=localStorage.getItem(saveBackupKey);
-   const payload=JSON.stringify(incoming);
-   localStorage.setItem(saveBackupKey,before);backed=true;
-   localStorage.setItem(keyId,payload);
+   if(localStorage.getItem(codec.keyId)!==diskProfile){saveChangedElsewhere();return}
+   if(raw!==diskProfile||(restore&&readBackup()!==text)||(local&&localStorage.getItem(local.key)!==text)){
+     saveNotice('预览后存档已变化，请刷新页面后重新选择。',true);return
+   }
+   const data=local?codec.parseLocal(local.key,text):codec.parse(text);
+   const payload=JSON.stringify(data.profile);
+   // 待选旧档仍在原键，不能把临时空档写成备份。损坏原文另存，不覆盖可恢复的备份。
+   if(damagedSave||!localChoices.length){
+     const before=damagedSave?diskProfile:codec.stringify(syncProfile());
+     if(!damagedSave)codec.parse(before);
+     previous=localStorage.getItem(backupKey);
+     localStorage.setItem(backupKey,before);backed=true
+   }
+   localStorage.setItem(codec.keyId,payload);
    diskProfile=payload
  }catch(err){
    if(backed)try{
-     if(previous==null)localStorage.removeItem(saveBackupKey);else localStorage.setItem(saveBackupKey,previous)
+     if(previous==null)localStorage.removeItem(backupKey);else localStorage.setItem(backupKey,previous)
    }catch{}
    saveNotice(err?.name==='QuotaExceededError'?'浏览器空间不足，无法同时保存备份和新进度。本机进度未替换。':'无法完成备份或写入，请先导出当前进度并检查浏览器存储权限。本机进度未替换。',true);
    return
@@ -1835,6 +2313,11 @@ function applySave(){
  location.reload()
 }
 function saveAction(action){
+ if(/^savePick[0-2]$/.test(action)){
+   const item=localChoices[Number(action.at(-1))];
+   if(modalKey==='saveHub'&&item)previewSave(item.raw,false,item);
+   return true
+ }
  switch(action){
   case 'saveHub':if(modalKey==='settings')openSaveHub();break;
   case 'saveExport':if(modalKey==='saveHub')exportSave();break;
@@ -2062,6 +2545,8 @@ function seaActions(action,v,z){
 }
 let sideRetry=null;
 
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜接入 v0.17.0 非阻塞 Native 对白钩子（window.FogDialogue?.scene），覆盖八地导师请教与旧港开餐回访；法语局与未加载对白模块时完全保持原流程，只读预取赠书不重复抽书。
+// 署名：Codex（OpenAI）｜2026-12-26｜远程查看航海手记时，按建筑所在格判断是否仍有可领取的法术。
 // 署名：Codex（OpenAI）｜2026-12-25｜在主楼入口请教导师，在邻屋取证后打开卷轴，支持就地研习。
 // 署名：Codex（OpenAI）｜2026-12-25｜十六处室内的点选探索、手绘场景、路线图、任务记录和旧地回访。
 // 此模块在主程序作用域展开。图中标记和行动按钮使用同一份可达路径。
@@ -2069,7 +2554,7 @@ function roomBadge(t){
  const badge=window.FogRooms.badge(t),s=t?.interior;
  if(!badge||!r?.learning||!window.FogLearn?.pool)return badge;
  if(!s?.mentor&&window.FogLearn.pool(r,t.biome).length)return badge+' · 导师赠书';
- if(!s?.scroll&&window.FogLearn.pool(r,8+t.district).length)return badge+' · 邻屋卷轴';
+ if(!s?.scroll&&window.FogLearn.pool(r,8+t.district,r.tiles.indexOf(t)).length)return badge+' · 邻屋卷轴';
  return badge
 }
 function enterRooms(){return roomVisits.open()}
@@ -2077,7 +2562,9 @@ function roomAction(action,v,z){return roomVisits.act(action,v,z)}
 const roomVisits=(()=>{
 'use strict';
 const Rooms=window.FogRooms;
-let ticket=0,shown=[],journal=false;
+let ticket=0,shown=[],journal=false,dlgSession=null,mentorStage='',mealStage='',dlgChoices=[],dlgLines=[];
+const dlgEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const currentProfile=()=>typeof profile!=='undefined'?profile:null;
 function paintScene(t,s,a){
  const n=t.biome,side=s.at>=2,low=s.at===1||s.at===3,rare=s.at===4;
  const [ink,mint,gold]=a.ink,lit=s.end?gold:mint,wood='#603f31',night='#11212e',metal='#bd8a58';
@@ -2199,7 +2686,63 @@ function trail(){
 function exit(){close();hud();save()}
 function open(){
  if(screen!=='explore'||!Rooms.enter(r))return false;
- journal=false;save();render();return true
+ journal=false;mentorStage='';mealStage='';
+ dlgSession=window.FogDialogue?.beginSession?.(currentProfile())||null;
+ save();render();return true
+}
+// 只读预取本格导师赠书，绝不改写原局 r 或触发多次抽书。
+function previewMentorBook(s){
+ if(s.mentor)return window.FogArts?.byId[s.mentor]||null;
+ if(s.at!==0||!r?.learning||!window.FogLearn?.offer)return null;
+ try{
+  const copy=JSON.parse(JSON.stringify({
+   seed:r.seed,pos:r.pos,done:r.done,training:r.training,mechanism:r.mechanism,
+   arts:r.arts,station:r.station,sea:r.sea,learning:r.learning,
+   tiles:r.tiles.map(x=>({biome:x.biome,district:x.district,chest:x.chest,interior:x.interior}))
+  }));
+  const id=Rooms.study(copy,'mentor');
+  return id?window.FogArts?.byId[id]||null:null;
+ }catch{
+  return null;
+ }
+}
+function renderDlgCard(kind,dlg,serial){
+ if(!dlg)return '';
+ const p=currentProfile();
+ if(dlg.exprIds?.length&&window.FogDialogue?.mark?.(p,dlg.exprIds,'heard',dlgSession,r.band))save();
+ const lineIdx=dlg.en?dlgLines.push(dlg.en)-1:-1;
+ const speakBtn=lineIdx>=0?btn(icon('sound'),'roomSay:'+serial+':'+lineIdx,'fogDlgSpeak','title="朗读英语" aria-label="朗读英语"'):'';
+ const rows=(dlg.choices||[]).map(c=>{
+  const idx=dlgChoices.push({kind,choice:c})-1;
+  return btn('<b lang="en">'+dlgEsc(c.en)+'</b>'+(dlg.showZh&&c.zh?'<small>'+dlgEsc(c.zh)+'</small>':''),'roomDlg:'+serial+':'+idx,'fogDlgChoice')
+ }).join('');
+ return '<div class="fogDlg" data-dlg="'+kind+'"><div class="fogDlgHead"><span class="fogDlgWho">'+dlgEsc(dlg.speaker)+(dlg.role?'<small>'+dlgEsc(dlg.role)+'</small>':'')+'</span>'+speakBtn+'</div>'+
+  (dlg.en?'<p class="fogDlgEn" lang="en">'+dlgEsc(dlg.en)+'</p>':'')+
+  (dlg.showZh&&dlg.zh?'<p class="fogDlgZh">'+dlgEsc(dlg.zh)+'</p>':'')+
+  (dlg.detail?'<p class="fogDlgNote">'+dlgEsc(dlg.detail)+'</p>':'')+
+  (rows?'<div class="fogDlgRows">'+rows+'</div>':'')+'</div>';
+}
+function mentorDialogue(t,s,a,serial,art,known){
+ if(s.at!==0||r.band>=5||!window.FogDialogue?.scene)return '';
+ const preview=art||previewMentorBook(s);
+ const status=art?(known?'known':'pending'):preview?'offer':'empty';
+ const snap={
+  biome:t.biome,at:s.at,status,
+  book:preview?{id:preview.id,name:preview.name,index:preview.index,slot:preview.slot,en:preview.en,zh:preview.zh,story:preview.story}:null,
+  stage:mentorStage||undefined,npc:a.npc,place:a.name[0],locale:a.locale[0],
+  band:r.band,profile:currentProfile()
+ };
+ return renderDlgCard('mentor',window.FogDialogue.scene('mentor',snap),serial);
+}
+function mealDialogue(t,s,a,serial){
+ if(t.biome!==5||r.band>=5||!window.FogDialogue?.scene)return '';
+ if(!((s.a&&s.b&&!s.end&&s.ask)||s.end))return '';
+ const snap={
+  a:!!s.a,b:!!s.b,propose:s.propose,end:s.end,back:!!s.back,
+  visits:r.sea?.visits||0,departure:s.departure,npc:a.npc,
+  stage:mealStage||undefined,band:r.band,profile:currentProfile()
+ };
+ return renderDlgCard('meal',window.FogDialogue.scene('meal',snap),serial);
 }
 function books(t,s,a,serial,empty){
  if(!r.learning||!window.FogLearn?.offer)return '';
@@ -2209,7 +2752,7 @@ function books(t,s,a,serial,empty){
  const button=(name,act)=>btn(name,act,'riAct riStudy');
  let note='',action='';
  if(art){
-  note='《'+art.name+'》 · F'+art.slot+(known?' · 已领悟':' · 已入包，回到地表按 L 也可研习');
+  note='《'+art.name+'》 · '+(window.FogLearn.slotLabel?window.FogLearn.slotLabel(art):'F'+art.slot)+(known?' · 已领悟':' · 已入包，回到地表按 L 也可研习');
   action=known?button('技能书架','learnHub'):button('立即研习','learnRead:'+art.id)
  }else if(empty===kind)note='这里暂时没有新技能书。';
  else if(mentor&&s.at!==0)note='回到'+a.locale[0]+'，向'+a.npc+'请教本地招式。';
@@ -2220,12 +2763,14 @@ function books(t,s,a,serial,empty){
   note=(zone||'本地')+'技能书 × 1 · 每格限领一次'+(mentor?'，优先补齐空栏':'');
   action=button(mentor?'请教导师':'打开卷轴','roomStudy:'+serial+':'+kind)
  }
- return '<div class="riBooks" aria-live="polite"><div><b>'+icon('book')+' '+label+'</b><small>'+note+'</small></div>'+action+'</div>'
+ const dlg=mentor?mentorDialogue(t,s,a,serial,art,known):'';
+ return '<div class="riBooks" aria-live="polite"><div><b>'+icon('book')+' '+label+'</b><small>'+note+'</small></div>'+action+'</div>'+dlg
 }
 function render(empty=''){
  const s=Rooms.enter(r);if(!s)return;
  const t=r.tiles[r.pos],a=Rooms.areas[t.biome],which=s.at>=2?1:0;
  const serial=++ticket;
+ dlgChoices=[];dlgLines=[];
  shown=journal?[]:Rooms.actions(a,s);
  const action=(o,cls='',label='')=>btn((o.quiz?icon('book'):'')+(label||o.title),'roomUse:'+serial+':'+o.id,'riAct '+cls,
   (o.kind==='plan'&&s.plan===+o.id.slice(-1)?'aria-pressed="true" ':'')+'title="'+(o.quiz?'答一题 · ':'')+o.title+'"');
@@ -2234,13 +2779,14 @@ function render(empty=''){
  const stamp='<div class="riSeal"><b>'+a.task+'</b><span>'+(s.end?(s.back?'回访':'已结局'):'证物 '+(+!!s.a+ +!!s.b)+' / 2')+'</span></div>';
  const route=walk.map(o=>action(o,'riLink',(o.target===2&&s.at===1||o.target===1&&s.at===2?'↗ '+a.shortcut+' · ':'→ ')+a.locale[o.target])).join('');
  const tabs=btn(journal?'返回房间':'沿途手记','roomLog','riLogBtn')+btn('回到地表','close','riLogBtn');
+ const mealCard=journal?'':mealDialogue(t,s,a,serial);
  const scene='<div class="riMain"><div><div class="riArt">'+paintScene(t,s,a)+
   walk.slice(0,2).map((o,i)=>action(o,'riTag riTag'+i,(i?'':'‹ ')+a.locale[o.target]+(i?' ›':''))).join('')+
   (focus?action(focus,'riTag riUse','◆ '+focus.title):'')+
   '<span class="riWhere">'+a.locale[s.at]+'</span></div>'+
   '<div class="riRoute">'+route+'</div>'+books(t,s,a,serial,empty)+'</div>'+
   '<aside class="riText">'+stamp+'<div class="riEvidence">'+[s.a?a.clue[1]:a.name[0]+' · 待查',s.b?a.proof[1]:a.name[1]+' · 待查'].map((v,i)=>'<span'+((i?s.b:s.a)?' class="riFound"':'')+'>'+v+'</span>').join('')+'</div>'+
-  '<p aria-live="polite">'+story(t,s,a)+'</p>'+
+  '<p aria-live="polite">'+story(t,s,a)+'</p>'+mealCard+
   '<div class="riActs">'+commands.map(o=>action(o,(o.kind==='plan'?'riPlan':o.kind==='change'?'riChange':'riChoice')+(o===focus?' riFocus':''))).join('')+'</div>'+
   (s.rare?'<div class="riRare">'+icon('star')+(s.token?'已收录 · '+a.rare[2]:a.locale[4]+' · '+(s.at<3?'在'+a.locale[3]+'寻找异常':s.at===3?'附近有异常':'稀有景观'))+'</div>':'')+
   '</aside></div>';
@@ -2248,10 +2794,53 @@ function render(empty=''){
   '<div class="riFoot"><small>'+icon('book')+' 机关答错扣最大生命 4%　·　调查、试排与移动免费</small><div>'+tabs+'</div></div></section>';
  dialog('interiors','第 '+r.pos+' 格　/　'+G.cfg.biomes[t.biome]+'　/　'+a.en[which].toUpperCase(),journal?'沿途手记':a.name[which]+'　·　'+a.locale[s.at],body,exit,true)
 }
+function runCommand(o){
+ const run=r,t=r.tiles[r.pos],rev=ticket,at=t.interior.at;
+ const apply=()=>{
+  if(run!==r||r.done||r.tiles[r.pos]!==t||rev!==ticket||t.interior.at!==at)return;
+  if(Rooms.perform(r,o.id,true))save();
+  mealStage='';
+  if(o.kind==='walk')mentorStage='';
+  render()
+ };
+ if(o.quiz)sideQuiz('rooms_'+r.pos+'_'+o.id,apply,render);
+ else apply();
+}
 function act(action,v,z){
- if(action!=='roomUse'&&action!=='roomLog'&&action!=='roomStudy')return false;
+ if(action!=='roomUse'&&action!=='roomLog'&&action!=='roomStudy'&&action!=='roomDlg'&&action!=='roomSay')return false;
  if(modalKey!=='interiors'||screen!=='explore'||!r?.sea||r.done)return true;
  if(action==='roomLog'){journal=!journal;render();return true}
+ if(action==='roomSay'){
+  if(+v===ticket&&dlgLines[+z])window.FogDialogue?.speak?.(dlgLines[+z]);
+  return true
+ }
+ if(action==='roomDlg'){
+  const entry=dlgChoices[+z];
+  if(journal||+v!==ticket||!entry)return true;
+  const {kind,choice}=entry;
+  if(choice.exprIds?.length&&window.FogDialogue?.mark?.(currentProfile(),choice.exprIds,'spoken',dlgSession,r.band))save();
+  if(kind==='mentor'){mentorStage=choice.next||'';render();return true}
+  if(kind==='meal'){
+   if(choice.gameAct){
+    const target=shown.find(x=>x.id===choice.gameAct);
+    if(target){
+     if(choice.gameAct==='memory')mealStage=choice.next||'';
+     const run=r,t=r.tiles[r.pos],rev=ticket,at=t.interior.at;
+     const apply=()=>{
+      if(run!==r||r.done||r.tiles[r.pos]!==t||rev!==ticket||t.interior.at!==at)return;
+      if(Rooms.perform(r,target.id,true))save();
+      if(choice.gameAct!=='memory')mealStage='';
+      render()
+     };
+     if(target.quiz)sideQuiz('rooms_'+r.pos+'_'+target.id,apply,render);
+     else apply();
+     return true
+    }
+   }
+   mealStage=choice.next||'';render();return true
+  }
+  return true
+ }
  if(action==='roomStudy'){
   if(journal||+v!==ticket)return true;
   const id=Rooms.study(r,z);
@@ -2261,14 +2850,7 @@ function act(action,v,z){
  }
  const o=shown.find(x=>x.id===z);
  if(+v!==ticket||!o)return true;
- const run=r,t=r.tiles[r.pos],rev=ticket,at=t.interior.at;
- const apply=()=>{
-  if(run!==r||r.done||r.tiles[r.pos]!==t||rev!==ticket||t.interior.at!==at)return;
-  if(Rooms.perform(r,z,true))save();
-  render()
- };
- if(o.quiz)sideQuiz('rooms_'+r.pos+'_'+z,apply,render);
- else apply();
+ runCommand(o);
  return true
 }
 return {open,act};
@@ -2562,7 +3144,11 @@ const tideStories=(()=>{
  return {enter,port,act,report}
 })();
 
+// 署名：Codex（OpenAI）｜2026-12-27｜接入既有法术的自由栏显示与反馈。
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜技能研习题面与答后讲解接入自动发音偏好与快捷点读按钮。
+// 署名：Codex（OpenAI）｜2026-12-26｜显示独立法术与当局掉率，研习完成后优先填空，满栏可去招式录选择替换。
 // 署名：Codex（OpenAI）｜2026-12-25｜技能书架、战利品、三词研习、续答与装配。
+// 署名：Codex（OpenAI）｜2026-12-26｜研习界面增加远海法术来源及本区优先规则。
 const L=window.FogLearn;
 let readingId=null,lessonBack=close;
 function lessonBadge(){
@@ -2578,7 +3164,9 @@ function lessonBar(n){
 }
 function scrollCard(id,act,label,info=''){
  const a=FogArts.byId[id];
- return btn('<small>'+icon(artIcons[a.slot-1])+' F'+a.slot+' · '+['轻击','防御','过载','急救','截频'][a.slot-1]+'　◆'+FogArts.price[a.slot-1]+'　/　'+a.zone+'</small><strong>'+a.name+'</strong><p>'+a.desc+'</p>'+info+'<span class="lGo">'+label+icon('arrow')+'</span>',act,'lCard','style="--tint:'+inkColors[a.index]+'"')
+ const kind=a.spell?FogSpellFX.icon(a)+' '+L.slotLabel(a)+' · 法术　◆'+a.mana:
+   icon(artIcons[a.slot-1])+' '+L.slotLabel(a)+' · '+FogArts.base[a.slot-1]+'　◆'+FogArts.price[a.slot-1];
+ return btn('<small>'+kind+'　/　'+a.zone+'</small><strong>'+a.name+'</strong><p>'+(a.spell?a.outcome+'。':a.desc)+'</p>'+info+'<span class="lGo">'+label+icon('arrow')+'</span>',act,'lCard','style="--tint:'+inkColors[a.index]+'"')
 }
 function lessonChoice(o){
  return '<h3>'+o.source+' · 选一册</h3><p>'+(o.bequest?'选中的书由下一次冒险继承。开局按 L 研习。':'选中的书会放进书架。探索时按 L，累计答对 3 题领悟。')+'</p><div class="lGrid">'+o.ids.map(id=>scrollCard(id,'learnPick:'+o.key+':'+id,o.bequest?'留给下局':'收入书架')).join('')+'</div>'
@@ -2593,7 +3181,8 @@ function lessonPrize(b){
 }
 function learningHub(){
  if(!L.ready(r))return;
- const s=r.learning,n=s.known.length;
+ const s=r.learning,n=s.known.length,rates=L.ratesFor(r);
+ const sea=[13,19,25].map(L.seaRule);
  const books=s.books.map(id=>{
    const rec=s.records[id],done=rec.done.length;
    return scrollCard(id,'learnRead:'+id,rec.q||done?'继续领悟':'开始领悟','<small>'+rec.source+'</small>'+lessonBar(done))
@@ -2601,8 +3190,11 @@ function learningHub(){
  dialog('learnHub','研习　/　本局已学 '+n+' 招','技能书架',
    L.pending(r).map(lessonChoice).join('')+
    '<div class="lIntro"><b>待学 '+s.books.length+' 册</b><span>答对 3 个词领悟，答错不扣血。随时可以离开。</span></div>'+
-   (books?'<div class="lGrid">'+books+'</div>':'<div class="note"><h3>'+(r.tiles[0].chest?'继续寻找技能书':'去开起始营地的宝箱')+'</h3><p>'+(r.tiles[0].chest?'去建筑里找导师，或在邻屋解开机关获得藏卷。商人也会出售技能书。':'首箱额外附赠 F3《根下第三声》。领取宝箱中的任意奖励即可拿到。')+'</p></div>')+
-   '<p>普通怪每只 15% 掉书，后续宝箱 30% 附书。精英与首领三选一。灯树传承 '+s.tier+' / 3 阶。</p>'+
+   (books?'<div class="lGrid">'+books+'</div>':'<div class="note"><h3>'+(r.tiles[0].chest?'继续寻找技能书':'去开起始营地的宝箱')+'</h3><p>'+(r.tiles[0].chest?'去建筑里找导师，或在邻屋解开机关获得藏卷。商人也会出售技能书。':'首箱额外附赠《火球术》。领取宝箱中的任意奖励即可拿到。')+'</p></div>')+
+   '<p>所有技能都可独立研习。法术可装在 F3、F4 或 F5，攒够充能即可施放。</p>'+
+   '<p>读灯 '+s.tier+' / 3 阶。本局普通怪每只 '+Math.round(rates.monster*100)+'% 掉书，后续宝箱 '+Math.round(rates.chest*100)+'% 附书。精英与首领三选一。</p>'+
+   '<p>第三至五幕，宝箱附书时抽到远海法术的概率依次为 '+sea.map(o=>Math.round(o.chest*100)+'%').join('、')+
+   '。精英三选一分别保底 '+sea.map(o=>o.elite).join('、')+' 本。书摊异乡书位 36 金。优先本区，随后补已开放航区，领完再补沿岸。</p>'+
    '<div class="actions">'+(lessonBack===close?btn('返回','close')+main('查看招式录 · K','arts:field'):main('返回','close'))+'</div>',lessonBack,true)
 }
 // 署名：Codex（OpenAI）｜2026-12-26｜法语研习使用词头拼写、重音输入和带冠词的双语讲解。
@@ -2615,10 +3207,11 @@ function lessonQuiz(id){
  const options=q.mode==='C'?
    '<p>'+spellingHint(w)+'</p><form class="mechForm" id="learnForm"><input id="learnInput" aria-label="'+mode+'" lang="'+(fr?'fr':'en')+'" placeholder="'+spellLengths(w)+'" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="48" required><button type="submit" class="action primary">提交</button></form>'+(fr?FogFrench.keys():''):
    '<div class="mechOpts">'+q.options.map((v,i)=>btn('<kbd>'+(i+1)+'</kbd><span>'+v+'</span>','learnAnswer:'+token+':'+i,'action','aria-keyshortcuts="'+(i+1)+'"')).join('')+'</div>';
- dialog('learnQuiz',a.zone+'　/　F'+a.slot+'　/　'+rec.source,a.name,
+ dialog('learnQuiz',a.zone+'　/　'+L.slotLabel(a)+'　/　'+rec.source,a.name,
    '<div class="lIntro"><b>'+mode+'</b>'+lessonBar(rec.done.length)+'</div>'+
-   '<h3 class="mechWord">'+q.stem+'<small>'+pos+'</small></h3>'+options+
+   '<h3 class="mechWord">'+q.stem+'<small>'+pos+'</small>'+(q.mode==='A'?quickVoice(w):'')+'</h3>'+options+
    '<p>'+(r.induction?'按 1–4 或点选答案。答错会显示释义，再试一次即可。':'答错保留进度，不扣血。退出后可从本题继续。')+'</p>',lessonBack);
+ if(q.mode==='A')speakWord(w);
  if(q.mode==='C'){
    $('learnForm').onsubmit=e=>{e.preventDefault();gradeScroll(token,$('learnInput').value)};
    if(fr)FogFrench.bind($('learnInput'),$('panel'));
@@ -2630,19 +3223,22 @@ function gradeScroll(token,value){
  if(modalKey!=='learnQuiz')return;
  const id=readingId,ans=L.answer(r,id,token,value,G);
  if(!ans)return;
- const w=G.rows.get(ans.id),a=FogArts.byId[id],k=a.slot-1,n=r.learning.records[id].done.length;
+ const w=G.rows.get(ans.id),a=FogArts.byId[id],n=r.learning.records[id].done.length;
  learnAnswer(ans);
  if(ans.ok)recruit(w.lemma);else rememberMistake(ans);
- const current=G.loadout(r);
- const auto=ans.complete&&k>=2&&current.locked?.[k]&&FogArts.equip(r,id);
+ const k=ans.complete?L.emptySlot(r,a):-1;
+ const auto=k>=2&&FogArts.equip(r,id,k);
  save();hud();sound(ans.complete?'open':ans.ok?'good':'bad');
  const fr=w.lang==='fr',pos=fr?FogFrench.pos(w):w.pos+'.';
  const info='<div class="lIntro"><b>'+(ans.ok?'回答正确':r.induction?'再试一次 · 练习不扣血':'已加入错题本 · 不扣血')+'</b>'+lessonBar(n)+'</div>'+
    '<div class="lWord"><strong>'+(fr?w.display:w.lemma)+'</strong>'+FogVoice.buttons(w)+'<p>'+pos+'　'+w.zh+'</p>'+
    (w.example?'<p>'+w.example+(fr&&w.exampleZh?'<br>'+w.exampleZh:'')+'</p>':'')+'</div>';
- const end=auto?'<p class="accent">已自动装入 F'+a.slot+'，下一场战斗就能用。</p>':'<p>F'+a.slot+' 当前为「'+current.names[k]+'」，保留原搭配也可稍后按 K 换招。</p>';
- const actions=ans.complete?(auto?main('完成','close'):btn('保留原搭配','close')+main('装入 F'+a.slot,'learnEquip:'+id)):btn('稍后继续','close')+main(ans.ok?'继续 · 第 '+(n+1)+' 题':'再试一次','learnNext:'+id);
- dialog('learnFeedback',a.zone+'　/　F'+a.slot,ans.complete?'领悟 · '+a.name:ans.ok?'记住了一个词':'再读一遍',info+(ans.complete?'<p>'+a.desc+'</p>'+end:'')+'<div class="actions">'+actions+'</div>',lessonBack)
+ const end=!ans.complete?'':auto?'<p class="accent">已自动装入 F'+(k+1)+'，下一场战斗就能用。</p>':
+   a.spell?'<p>F3–F5 已满。可在招式录选择替换哪一招，已学招式会保留。</p>':
+   '<p>F'+a.slot+' 当前为「'+G.loadout(r).names[a.slot-1]+'」，也可稍后按 K 换招。</p>';
+ const actions=ans.complete?(auto?main('完成','close'):btn('保留原搭配','close')+main(a.spell?'选择替换 · K':'装入 F'+a.slot,'learnEquip:'+id)):btn('稍后继续','close')+main(ans.ok?'继续 · 第 '+(n+1)+' 题':'再试一次','learnNext:'+id);
+ dialog('learnFeedback',a.zone+'　/　'+L.slotLabel(a),ans.complete?'领悟 · '+a.name:ans.ok?'记住了一个词':'再读一遍',info+(ans.complete?'<p>'+a.desc+'</p>':'')+end+'<div class="actions">'+actions+'</div>',lessonBack);
+ if(ans.mode!=='A'||!ans.ok)speakWord(w)
 }
 function lessonAction(action,v,z){
  if(!['learnHub','learnRead','learnPick','learnNext','learnEquip','learnAnswer'].includes(action))return false;
@@ -2662,12 +3258,13 @@ function lessonAction(action,v,z){
    else if(modalKey==='interiors')lessonBack=()=>enterRooms();
    else if(modalKey==='learnHub')lessonBack=learningHubBack(lessonBack);
    else lessonBack=modalKey==='foundBook'?dismiss:close;
-   if(r.induction){lessonBack=close;lessonQuiz('B1-3')}else if(action==='learnHub')learningHub();else lessonQuiz(v)
+   if(r.induction){lessonBack=close;lessonQuiz(L.firstBook)}else if(action==='learnHub')learningHub();else lessonQuiz(v)
  }else if(action==='learnAnswer'&&modalKey==='learnQuiz'){
    const q=r.learning.records[readingId]?.q;
    if(q?.options)gradeScroll(+v,q.options[+z])
  }else if(modalKey==='learnFeedback'&&v===readingId){
    if(action==='learnNext')lessonQuiz(v);
+   else if(action==='learnEquip'&&FogArts.byId[v].spell&&r.learning.known.includes(v))showArts('field',v);
    else if(action==='learnEquip'&&FogArts.equip(r,v)){save();hud();lessonBack();toast('已装配 '+FogArts.byId[v].name)}
  }
  return true
@@ -2809,20 +3406,22 @@ function beaconArt(lit=false){
  </svg>`
 }
 
+// 署名：Codex（OpenAI）｜2026-12-27｜沿用技能版初航的两费实战流程。
+// 署名：Codex（OpenAI）｜2026-12-26｜初航守卫按轻击和火球直伤校准，格挡后两点充能即可施法。
 // 署名：Codex（OpenAI）｜2026-12-25｜雾灯初航实战课。使用战斗原有的题目、充能、格挡和伤害计算。
 // 署名：Codex（OpenAI）｜2026-12-26｜法语初航使用同一个 A1 词库生成战斗选择题和灯谜。
 const beaconFrench=new Map(data.words.filter(w=>w.band===5&&w.pos==='n').map(w=>[w.lemma,w]));
 const drillFight=(()=>{
  const words=['sea','wind','boat','island','light'];
- const phases=['轻击','防御','过载'];
+ const phases=['轻击','防御','火球术'];
  let b,foe,step,turn,guardWindow,question,hinted,hp,lastPanel;
 
  function init(){
    b=r.battle;foe=b.foes[0];turn=foe.turn;
    b.charge=0;foe.armor=0;
    const preview=G.skillPreview(r);
-   // 这场练习只需一次轻击与一次三点过载。首招保证基础盾可完全格挡。
-   foe.max=foe.hp=preview.light+30;
+   // 火球命中即结束练习，无须等待灼烧跳伤。
+   foe.max=foe.hp=preview.light+15;
    foe.left=4.8;
    foe.intent={name:foe.intent.damage&&!foe.intent.effect?foe.intent.name:'试探一击',
      damage:Math.min(10,preview.shield),duration:foe.left};
@@ -2871,7 +3470,7 @@ const drillFight=(()=>{
  }
  function prompt(){
    const text=['选对词义，获得 1 点充能','再答一题，准备举盾',
-     b.charge?'攒满 3 点再出招　'+b.charge+' / 3':'格挡成功！答对 3 题攒能'][step];
+     b.charge?'火球术充能　'+b.charge+' / 2':'格挡成功！答对 2 题攒能'][step];
    const head=$('question').querySelector('.qmeta');
    head.innerHTML='<b>'+text+'</b><button class="dfHint" type="button">看提示</button>';
    if(hinted)reveal();
@@ -2904,7 +3503,7 @@ const drillFight=(()=>{
    else if(step===1&&!ready)explain('shield','看敌人的读条','护盾持续 3 秒。等倒计时低于 3 秒再举盾。');
    else if(step===1)explain('shield','现在按 F2 防御','读条会停下来等你。正式战斗里，记得在敌人出手前举盾。');
    else if(step===3)explain('shield','护盾已举起','观察自己的护盾值。攻击即将命中。');
-   else explain('bolt','按 F3 使出根下第三声','过载消耗全部充能。恰好攒到 3 点，还能触发这招的额外伤害。')
+   else explain('bolt','按 F3 施放火球术','花 2 点充能，立即造成 15 点伤害。正式战斗里也可以开场直接攒能放火球。')
  }
  function clear(){
    $('combat').classList.remove('drillDuel');
@@ -2914,11 +3513,13 @@ const drillFight=(()=>{
  return {init,render,canCast,canAnswer,answered,cast,delta,clear}
 })();
 
+// 署名：Codex（OpenAI）｜2026-12-27｜对齐首箱书号、研习和火球施放，保留当前发音逻辑。
+// 署名：Antigravity（Google DeepMind）｜2026-12-27｜点亮雾灯通关页跟随自动发音偏好朗读关键词。
 // 署名：Codex（OpenAI）｜2026-12-25｜点亮雾灯。冒险与练习共用地图、书卷、战斗和词库，练习的数据仅在本关存在。
 // 署名：Codex（OpenAI）｜2026-12-26｜按新冒险语种切换灯谜与首航练习，法语教程使用基础词。
 const tutorial=(()=>{
  // 署名：Codex（OpenAI）｜2026-12-25｜首次到访高亮入口，单独记录已展示状态，不改冒险和教程通关记录。
- const bookId='B1-3',stamp=keyId+'-beacon-lit',welcomeKey=keyId+'-welcome-seen';
+ const bookId=FogLearn.firstBook,stamp=keyId+'-beacon-lit',welcomeKey=keyId+'-welcome-seen';
  const milestones=['营地宝箱','技能研习','海岸驱雾','穿过雾墙','守卫实战','点亮雾灯'];
  let active=false,completed=false,lastHint='',question=null,previousLevel=1;
  let firstVisit=!diskProfile&&!profile.run&&!Object.keys(profile.ledger).length;
@@ -3008,7 +3609,7 @@ const tutorial=(()=>{
      title=ok?'按 E 打开宝箱':'走到金色宝箱旁';
      detail=ok?'也可以点亮起的宝箱标记。':'用 WASD 或方向键移动，也可点地面或宝箱。'
    }else if(n===1){
-     title='按 L 研习《根下第三声》';detail='答对 3 个词就能学会，答错可以重试。';action='研习'
+     title='按 L 研习《火球术》';detail='答对 3 个词就能学会，答错可以重试。';action='研习'
    }else if(n===2){
      title=ok?'按 E 驱散'+compassSides[+near.slice(3)].name+'侧迷雾':'带上驱雾核心，走到任意一条边';
      detail=ok?'选一条航路，核心会打开脚下这侧的雾墙。':'第一次已经有核心。点「去东岸」可以自动寻路。';
@@ -3021,7 +3622,7 @@ const tutorial=(()=>{
      title=ok?'按 E 挑战守卫':'找到'+G.enemies[r.tiles[1].enemy]+'，夺回灯火';
      detail='靠近守卫开始练习。战斗会等你读完提示。'
    }else{
-     title=ok?'按 E 点亮雾灯':'格挡成功，守卫已退';
+     title=ok?'按 E 点亮雾灯':'火球击退了守卫';
      detail=ok?'找回书里学过的那个词。':'沿青色路标找到雾灯，为小船照亮归途。';action=ok?'点灯':'找雾灯'
    }
    const panel=$('hud').querySelector('.mission');
@@ -3060,7 +3661,7 @@ const tutorial=(()=>{
    t.chest=true;FogLearn.chest(r);explore();sound('open');
    const a=FogArts.byId[bookId];
    dialog('foundBook','营地宝箱　/　技能书','获得《'+a.name+'》',
-     '<div class="lCard"><small>'+icon('bolt')+' F3　/　过载</small><strong>蓄满三点，听见第三声</strong><p>你现在只有轻击和防御。学会这招，就能消耗 3 点以上的充能打出重击。</p></div>'+
+     '<div class="lCard"><small>'+FogSpellFX.icon(a)+' '+a.zone+'　/　'+a.cost+'</small><strong>学会后自动装入 F3</strong><p>'+a.outcome+'。</p></div>'+
      '<p>书里有 3 个词。最后一个词藏着点亮雾灯的线索。</p><div class="actions">'+btn('稍后按 L 研习','close')+main('翻开技能书','learnRead:'+bookId)+'</div>')
  }
  function routes(c){
@@ -3098,9 +3699,11 @@ const tutorial=(()=>{
    dialog('schoolDone','新手教程完成　/　06 · 06','雾灯亮了，小船到家了',
      '<div class="beaconArt">'+beaconArt(true)+'</div>'+
      '<div class="beaconVocab">'+(r.band===5?'<b>une lampe</b><span>灯　·　lampe de brume　雾灯</span>':'<b>lamp</b><span>灯　·　fog lamp　雾灯</span>')+FogVoice.buttons(G.rows.get(question.id))+'</div>'+
-     '<p>你在'+G.cfg.biomes[r.tiles[1].biome]+'挡下了攻击，又用三点充能使出过载。正式冒险的敌人会持续读条，战斗答错也会扣血。</p>'+
+     '<p>你在'+G.cfg.biomes[r.tiles[1].biome]+'挡下了攻击，又花 2 点充能施放了火球术。正式冒险中，攒够充能就可以直接施放，也能连续使用。</p>'+
+     '<p>实战中敌人的读条会持续推进，答错会扣血。</p>'+
      '<p class="beaconFine">'+(back?'原来的冒险仍在雾境之门等你。':'正式出发后记得开首箱。按 L 研习，按 K 换招。')+' 练习中的书卷和奖励留在这里。</p>'+
-     '<div class="actions">'+btn('返回哨站','schoolLeave')+main((back?'继续原冒险':'准备正式出发')+icon('arrow'),'schoolPortal')+'</div>',()=>leave())
+     '<div class="actions">'+btn('返回哨站','schoolLeave')+main((back?'继续原冒险':'准备正式出发')+icon('arrow'),'schoolPortal')+'</div>',()=>leave());
+   speakWord(G.rows.get(question.id))
  }
  function act(a,v){
    if(a==='schoolOpen'&&screen==='home'){open();return true}
@@ -3123,7 +3726,7 @@ const tutorial=(()=>{
    }
    if(screen!=='explore'||modalKey)return false;
    if(e.code==='KeyL'){
-     e.preventDefault();if(!e.repeat){if(stage()===1)guide();else toast(stage()?'已经学会《根下第三声》。':'找到宝箱，先拿到技能书。')}return true
+     e.preventDefault();if(!e.repeat){if(stage()===1)guide();else toast(stage()?'已经学会《火球术》。':'找到宝箱，先拿到技能书。')}return true
    }
    if(['KeyB','KeyM','KeyT','KeyK','KeyJ','KeyI'].includes(e.code)){
      e.preventDefault();if(!e.repeat)toast('教程只开放当前任务。正式冒险可使用全部菜单。');return true
@@ -3162,7 +3765,8 @@ function home(){
  seaPaper=seaConfirm=sideRetry=null;r=null;practice=false;show('home');
  hub??=createOutpost({icon,keys,job:()=>profile.job,enabled:()=>screen==='home'&&!modalKey,visit:visitSite});
  tutorial.entry();hub.signs(profile.run&&!profile.run.done);hub.cancel();last=performance.now();hub.tick(0);
- if(!storageOK)toast('当前环境无法持久存档，请保持页面开启')
+ if(skillLoadError)toast('已暂停自动存档，请在设置 → 存档管理中选择旧档或导入备份。');
+ else if(!storageOK)toast('当前环境无法持久存档，请保持页面开启')
 }
 function visitSite(id){
  sound('tap');
@@ -3281,6 +3885,7 @@ function campOffer(id){
  const ranks=profile.station.ranks,path=pathFor(node.id,ranks);
  return {node,cost:priceFor(path,ranks),extra:priceFor(path.slice(0,-1),ranks)}
 }
+// 署名：Codex（OpenAI）｜2026-12-27｜营地同步灯树展示阶段、书屋每日换货券及吞雾鲸各档首胜荣誉。
 // 署名：Codex（OpenAI）｜2026-12-25｜营地建设。灯树八盏悬灯对应八处设施，保留原升级价格与前置关系。
 function campCanopy(active){
  const lamps=[[77,94,24],[115,51,21],[163,85,32],[203,31,24],[263,34,19],[307,81,30],[346,54,17],[384,94,23]];
@@ -3305,7 +3910,8 @@ function campCanopy(active){
  'M269 36 Q295 46 303 26','M140 104 Q113 113 86 107'
  ];
  const limbs=branches.map((d,i)=>'<path d="'+d+'" stroke-width="'+[10,5,6,6,5,7,2,2,3,2,2,2,2,2][i]+'"/>').join('');
- const lanterns=lamps.map(([x,y,len],i)=>{
+ const visible=active.length===4?[lamps[1],lamps[2],lamps[5],lamps[6]]:lamps;
+ const lanterns=visible.map(([x,y,len],i)=>{
    const lit=active[i],color=lit?'#ffda82':'#9bbeb2';
    return '<g transform="translate('+x+' '+y+')"><path d="M0 0V'+len+'" stroke="'+color+'" stroke-width="1" />'+
      '<g transform="translate(0 '+len+')">'+(lit?'<circle cy="6" r="25" fill="url(#campHalo)"/>':'')+
@@ -3337,12 +3943,20 @@ function campCanopy(active){
 }
 function camp(){
  const balance=crystalBalance(),p=profile.station,{nodes,houses}=FogStationData;
- const active=houses.map((_,h)=>nodes.some(n=>n.h===h&&p.ranks[n.id]));
+ const {facilities,perHouse}=FogStation.visibility(profile);
+ const active=houses.slice(0,facilities).map((_,h)=>nodes.some(n=>n.h===h&&p.ranks[n.id]));
  const lit=nodes.filter(n=>p.ranks[n.id]).length;
+ const guide=facilities===4?'点亮第一盏灯，展开另外四座设施':perHouse===4?'击败第 6 格首领并结算，展开随行服务':'点亮设施，解锁随行服务和技能传承';
+ const gift=FogStation.dailyGift(profile);
+ const daily=gift.ready?'今日已打卡，下一次新冒险换货券 +1':gift.claimed?'今日换货券已领取':'任一词书新词达标，新冒险换货券 +1';
+ const honors=FogAscent.whaleHonors(profile);
+ const whale=honors.length?'吞雾鲸 · 已通关难度 '+honors.join('、')+'（'+honors.length+' / 10）':'第 30 格吞雾鲸，每档首胜额外 +'+FogAscent.whaleBonus+' 晶砂';
+ const line=(name,text)=>'<div class="campSub" style="gap:.75em"><b style="flex:none">'+name+'</b><span>'+text+'</span></div>';
+ const rewards=line('探险书屋',daily+(gift.ready?' · 当天有效':' · 每日限 1 张'))+(honors.length||profile.ascent?.cleared?line('终幕荣誉',whale):'');
  const tree=btn(campCanopy(active)+`<span class="campBranch">
    <strong>哨站灯树</strong>
-   <span>点亮设施，解锁随行服务和技能传承</span>
-   <span class="campProgress">设施 ${active.filter(Boolean).length} / ${houses.length}<i></i>灯盏 ${lit} / ${nodes.length}<i></i>传承 ${p.scrollTier} / ${FogStation.scrollPrices.length}</span>
+   <span>${guide}</span>
+   <span class="campProgress">设施 ${active.filter(Boolean).length} / ${facilities}<i></i>灯盏 ${lit} / ${facilities*perHouse}<i></i>传承 ${p.scrollTier} / ${FogStation.scrollPrices.length}</span>
    <b>进入灯树 ${icon('arrow')}</b></span>`,'stationTree','campFeature','aria-label="进入哨站灯树，解锁设施与出发服务"');
  const items=Object.entries(campTracks).map(([id,t])=>{
    const rank=profile.upgrades[id],max=rank>=t.costs.length,{cost,extra}=campOffer(id);
@@ -3358,7 +3972,7 @@ function camp(){
     <div class="campPurchase">${btn(label,'upgrade:'+id,'campBuy',`aria-label="${t.name}${max?'已满级':'升级，花费'+cost+'晶砂'}" ${disabled?'disabled':''}`)}
     ${extra?'<small>含前置 '+extra+' 晶砂</small>':''}</div></section>`
  }).join('');
- dialog('camp','零号哨站　/　OUTPOST','营地建设',tree+
+ dialog('camp','零号哨站　/　OUTPOST','营地建设',tree+rewards+
   '<div class="campSub"><b>基础升级</b><span>下次出发生效</span></div>'+
   '<div class="campBoosts">'+items+'</div>'+
   '<div class="campFoot">'+btn(icon('book')+'遗物研究 · 试摆','research','campLab')+btn('返回哨站','close')+'</div>',close,true);
@@ -3383,7 +3997,7 @@ function help(){
  <p>进入野外先开宝箱。走到任一条尚有迷雾的边，按 E 或点击驱雾浮标，从三个群系中选一个。完成最新区域任务后再次获得核心，可以走回任何旧区域，向其他方向开路。按 M 查看地图或寻路到边缘。每三次驱雾获得一枚路线印。</p>
  <p>带书本标记的机关每次操作都要答一题。答对才执行，答错固定扣最大生命的 4%，不受难度、护盾或遗物影响，生命归零会结束本局。题目出现时探索暂停，取消不扣血，重新打开仍是原题。读线索和领取补给无需答题。</p>
  <h3>02　识词充能，手动出招</h3><p>数字 1–4 选答案，拼写后按回车。法语只写词头，保留重音，例如 une école 填 école。答对得 1 点，上限 5。点技能或按 F1–F5 施放。敌招到期前 3 秒内举盾。多目标点血条或按 Tab 切换。</p>
-  <p>新冒险只带 F1 轻击和 F2 防御。领悟对应招式后才能用 F3–F5。过载需要至少 3 点充能，消耗全部充能，每点打 10 伤害。再用一次其他技能后即可重新释放。急救每战限用一次。</p>
+  <p>新冒险只带 F1 轻击和 F2 防御。学会的法术可以自由放进 F3、F4、F5，三栏都装攻击法术也行。同一法术只占一栏。旧招保留对应栏位和基础能力，领悟即可独立使用。</p>
   <p>在试炼场点「搭配技能」，可替换 F2 的盾和 F3 的攻击。试试用回声盾挡下整次伤害再放潮汐。结束后点「同题换装」能用相同的题序再挑战，冒险中的技能不受影响。</p>
  <h3>03　失误与复习</h3><p>战斗中答错直接扣最大生命的 5%–9.5%，可致死，护盾无法抵挡。每战固定 25 词，第二轮先出本战仍答错的词。在错词图鉴中可以自由复习。Esc 暂停。</p>
  <h3>04　五幕远航</h3><p>第 6 格击败铁闸蟹，选择沉钟港或悬帆高原。第 12 格双生风隼倒下后，难度首胜立即记入档案，可以结算或继续深入。之后第 18、24、30 格依次挑战熔炉守卫、逆时钟匠和吞雾鲸。新幕第一格生成前可在地图改选航向。</p>
@@ -3409,9 +4023,9 @@ function help(){
  <p>点金币旁的「商路」导航，靠近摊位按 E 交易。起始营地有补给铺，奇数格有当地摊位，第 2、8 格有流浪商人，第 4、10 格有黑市。流浪商人在两次驱雾后离开，其余店铺可以回访。</p>
  <p>选中商品再确认。每店可换货两次，依次花 8、16 金，也可用换货券。每幕可接一单押运，交 8 金押金，到新摊位交付领回 18 金。先卸下装备再出售或拆解，工料用来强化和附魔。重铸前须将遗物收进备用栏。寄存的装备无法交易。</p>
  <h3>研习 · L　/　招式 · K</h3>
- <p>首箱附送一本 F3 书。普通怪每只 15% 掉书，后续宝箱有 30% 机会附书。精英和首领战胜利可三选一。也可找导师、探索邻屋或向商人购书。驱雾只开路。</p>
- <p>按 L 研习，每本累计答对 3 个不同词，答错记入错题本，保留进度且不扣血。F3–F5 空栏自动装配。按 K 可随时查看、换招。书和招式随冒险结束清空，吞雾鲸的传承留给下一局。哨站灯树可永久扩充书池。</p>
- <p>战前可以换招。开战后锁定搭配，暂停可看详情。青色 ◆ 表示条件成立，金色 ✦ 表示已有蓄力。试炼可自由搭配招式。旧版进行中的冒险沿用原规则。哨站设置中还可以试逛商队、体验世界分区与失铃关栈推演。</p>
+ <p>营地首箱送《火球术》。普通怪基础掉书率 15%，后续宝箱基础附书率 30%。读灯每级分别增加 2 和 5 个百分点。精英和首领战胜利可三选一。也可找导师、探索邻屋或向商人购书。驱雾只开路。</p>
+ <p>按 L 研习，每本累计答对 3 个不同词，答错记入错题本，保留进度且不扣血。F3–F5 空栏自动装配。按 K 可随时查看、换招。书和招式随冒险结束清空，吞雾鲸的传承留给下一局。所有地方招式和法术都能直接学，无需其他招式或灯树等级。</p>
+ <p>战前可以换招。开战后锁定搭配，暂停可看详情。法术按标价扣充能，治疗法术每战每招 1 次，延迟敌人出招的法术每战每招 2 次。法盾最多叠加至 40 点，各层独立计时，先用最早到期的层。试炼可自由搭配招式。哨站设置中还可以试逛商队、体验世界分区与失铃关栈推演。</p>
  <h3>17　八地异闻</h3><p>每地有 5 种地方怪，以及游荡怪、异闻、精英和领主各 1 种。在第 2–5、7–11 格未受污染的区域，清理后再回来，在地图中点「前往观察」，或循青色路标前往补给小径。靠近书本浮标按 E，可观察和切换对象。</p>
  <p>同一处观察过游荡怪和异闻后，领主会现身。第 6 格首领倒下后，每局可任选一位精英或领主挑战。已经击败巡逻怪的位置仍可观察，不再提供战斗和奖励。去设置中的怪物图鉴可看模型、动作和应对方法。在哨站可直接从图鉴进入试炼。</p>
  <div class="actions">${main('知道了','close')}</div>`,modalKey==='settings'?collection.settings:modalKey==='pause'?pause:close)
@@ -3515,6 +4129,10 @@ function help(){
     `<svg class="artSeal" viewBox="0 0 64 64" width="64" height="64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${symbols.get(zone) || compass}</svg>`;
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜卸下和重置时同步保留历史装配的法术。
+// 署名：Codex（OpenAI）｜2026-12-27｜战斗招式录优先显示禁用或次数耗尽的原因。
+// 署名：Codex（OpenAI）｜2026-12-27｜接入既有法术的自由栏显示与反馈。
+// 署名：Codex（OpenAI）｜2026-12-26｜战斗中显示实时轻重样本、伤害与法盾层时长。
 // 署名：Codex（OpenAI）｜2026-12-26｜159 条招式录寄语接入法语，按冒险和试炼选择切换，支持略去重音查找。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 招式录按单招领悟，接入待学书卷、锁定图鉴与首领秘技。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.12.0 招式录支持跨区购书、手册替换提示、预约遭遇状态恢复。
@@ -3685,25 +4303,36 @@ const delfArtLines=Object.freeze({
  "X5-2": "L’île monte à chaque respiration.",
  "X5-3": "Ramez pendant que la baleine dort."
 });
+// 署名：Codex（OpenAI）｜2026-12-26｜整合地方招式、首领秘技与十系法术，按单招领悟，支持跨栏装配和三招试炼。
+// 署名：Codex（OpenAI）｜2026-12-26｜图鉴仅列现役招式，调整十六地推荐，兼容无档案试炼并标注远海卷来源。
 const folioArts=[...Arts.list,...Arts.bossList],folioBosses=[...new Set(Arts.bossList.map(a=>a.boss))];
 const artPlaces=[
- ['林心共鸣树','轻击、举盾、再轻击。把第三声留给树根。',[9,2,3]],
- ['双闸晒盐场','先截频系绳，再用过载。等敌人出手，下一击捡贝。',[9,3,7]],
- ['东西两窑','三点用西窑保命，四点起走东窑拆甲。',[1,2,9]],
- ['四盏联动灯','轻击、过载、截频各用一次，再举盾。',[7,3,9]],
- ['双塔磨坊','等对方快撞上来再举盾，全挡后接过载。',[9,5]],
- ['三号装船区','用三次轻击凑齐单据。用盾签收，接过载放货。',[9,3,4]],
- ['折光密室','轻击接盾走正序。对调这两招，再看过载的变化。',[1,3,9]],
- ['三阀泵房','攒到四点，轻击接截频，再趁热轻击，中间别答题。',[9,8,3]],
- ['回头的桅灯','攻击甲、乙、甲三次。只有一敌时，等它换招。',[9,3,8]],
- ['退潮绞盘','对有甲的目标截频，再举盾。空甲时钟声飘向旁敌。',[9,4,6]],
- ['红旗试风台','轻击最先出手的目标，交换落点，再等近身开盾。',[9,4,5]],
- ['铸房道岔','轻击接盾凑双数，轻击接截频凑单数。再用过载。',[1,3,8,9]],
- ['镜后室','轻击留影，过载后攒一能接盾。镜片最多再加 8 盾。',[1,4,9]],
- ['浮灯渡口','先急救，再答对两题领回灯火。可用过载开市。',[9,3,7]],
- ['快慢双表','先给目标挂迟针，再轻击。观察下一招的读条。',[9,1,3]],
- ['归航钟','依次轻击、盾、截频，过载一次回放三种余力。',[1,2,9]]
+ ['林心共鸣树','荆棘护甲召来帮手。用毒藤缠绕拖住敌人，留出空隙发射穿林箭。'],
+ ['双闸晒盐场','寒冰箭拖住出手最快的敌人，潮汐护盾挡住下一击，攒够充能再下暴风雪。'],
+ ['东西两窑','碎甲锤敲开硬壳，陶俑卫士替你挡住回击。群敌挤在一起时再用陨石术。'],
+ ['四盏联动灯','毒雾术笼住全场，圣光弹补上最后一击。受伤时留两点充能施放治疗术。'],
+ ['双塔磨坊','龙卷风让整群敌人慢下来。风墙术挡住漏网的一击，连锁闪电扫过风口。'],
+ ['三号装船区','重锚投掷拖住最危险的敌人。先用海员急救止血，再靠鱼叉突刺破甲。'],
+ ['折光密室','寒冰屏障扛住重击，冰霜新星拖慢全场。剩下一点充能也够施放魔法飞弹。'],
+ ['三阀泵房','先用火球术点燃目标。敌人多就铺开烈焰风暴，来不及躲就披上熔岩护甲。'],
+ ['海灯小径','照明弹拖住敌人，破雾箭直穿铁甲。守夜祝福既能疗伤也能减轻下次攻击。'],
+ ['退潮绞盘','沉钟震荡让敌群晚两秒出手。列好蟹壳阵，等幽灵船沿着旧航线开炮。'],
+ ['红旗试风台','雷云术推迟群敌出招，让雷鹰召唤争取追击机会。用天雷枪对付厚甲。'],
+ ['铸房道岔','蒸汽爆破拖慢全场。用瓷兽送汤回复生命，再等流星雨落下。'],
+ ['镜后室','结晶术先削甲、拖延出手，再让镜像分身接连追击。水晶甲留给近身的敌人。'],
+ ['浮灯渡口','墨雨术拖住领头的敌人，鬼灯游行扫过两侧。圣光术能同时疗伤和加盾。'],
+ ['快慢双表','时停术借来五秒。用时光回溯补回生命，或让时轮飞刃连切四次。'],
+ ['归航钟','深渊漩涡拖住最凶的敌人。归航颂歌抵御重击，海啸术留给成群的追兵。']
 ];
+// 默认栏用于推荐。只要已领悟，三栏任意选一。
+function folioCombo(group){
+ const local=folioArts.filter(a=>a.spell&&a.index===group);
+ return [3,4,5].map(slot=>local.find(a=>a.slot===slot)).filter(Boolean)
+}
+const folioSlots=a=>a.spell?[3,4,5]:[a.slot];
+const folioCost=a=>a.spell?a.mana:Arts.price[a.slot-1];
+const folioGlyph=a=>a.spell?window.FogSpellFX.icon(a):icon(artIcons[a.slot-1]);
+const folioElement=a=>window.FogSpells.schools[a.element];
 const picks=where=>where==='new'?startArts:['home','trial','kit'].includes(where)?trialArts:r.arts;
 function artName(where,k){
  const ids=picks(where),art=Arts.byId[ids?.[k]];
@@ -3714,14 +4343,14 @@ function artName(where,k){
 }
 let initialSchool=0,folio=null;
 function artButton(where){
- if(where==='home')return btn(icon('book')+'<span>招式录</span>','arts:home','mBtn artHome','title="地方招式与首领秘技 · 自由试炼"');
+ if(where==='home')return btn(icon('book')+'<span>招式录</span>','arts:home','mBtn artHome','title="十系法术、地方招式与首领秘技 · 自由试炼"');
  const start=where==='new',trial=picks(where)===trialArts;
  const label=start?'招式图鉴':'招式录';
  const hint=start?'轻击与防御起步 · 查看学法':trial?'试炼全开放':r.learning?
    '已领悟 '+r.learning.known.length+' · 待学 '+r.learning.books.length:Arts.available(r).size+' 地已习得';
  return btn(icon('book')+'<b>'+label+'</b><span>'+hint+'</span>'+icon('arrow'),'arts:'+where,'action artEntry')
 }
-function showArts(where){
+function showArts(where,focusId){
  const trial=['home','trial','kit'].includes(where),start=where==='new';
  if(!trial&&!start){
    if(!r||r.training||r.battle||r.done||r.mechanism)return;
@@ -3729,36 +4358,35 @@ function showArts(where){
  }
  const ids=picks(where),learning=trial||start?null:r.learning;
  const pending=learning?window.FogLearn.pending(r):[];
- const first=start?Arts.byId['B1-3']:learning?
-   Arts.byId[learning.books[0]||learning.known[0]||pending[0]?.ids[0]||(!r.tiles[0].chest&&'B1-3')]:
-   ids.map(id=>Arts.byId[id]).find(Boolean);
- const zone=start?0:trial?first?.index??5:first?.index??(r.pos?r.tiles[r.pos].biome:r.school??0);
+ const first=Arts.byId[focusId]||Arts.byId[learning?.books[0]]||ids.map(id=>Arts.byId[id]).find(Boolean)||
+   Arts.byId[learning?.known[0]]||Arts.byId[pending[0]?.ids[0]]||Arts.byId[window.FogLearn.firstBook];
  const back=where==='home'||where==='field'?close:where==='pause'?pause:where==='kit'?trainingPanel:
    where==='encounter'?()=>encounter(partyIds[0],r.ambushed,encMode):()=>setup(trial);
  const open=trial||start?null:Arts.available(r);
- folio={where,trial,start,learning,pending,ids,zone,open,back,slot:0,q:'',focus:first?.id,
-   boss:first?.boss||folioBosses[0],known:!!learning?.known.length&&!learning.books.length};
+ const zone=learning?.known.includes(first?.id)?-2:learning?.books.includes(first?.id)?-3:-1;
+ folio={where,trial,start,learning,pending,ids,zone,open,slot:0,q:'',type:'',element:'',cost:'',focus:first?.id,
+   boss:first?.boss||folioBosses[0]};
  const subtitle=trial?'TRIAL   /   '+folioArts.length+' 招自由搭配':start?'DEPARTURE   /   出发前预览':
    learning?'FIELD NOTES   /   已领悟 '+learning.known.length+' 招':'FIELD NOTES   /   本局已习得 '+open.size+' 地';
  dialog('artbook',subtitle,'招式录','<div id="folio"></div>',back,true);
- renderArts();
- // 手机上列表横向滚动，开卷时把已选中的待学书移到视野内，不滚动整个对话框。
- const rows=$('abRows'),mark=rows.querySelector('[aria-pressed=true]');
- if(mark&&rows.scrollWidth>rows.clientWidth){
-   rows.scrollLeft=mark.getBoundingClientRect().left-rows.getBoundingClientRect().left-(rows.clientWidth-mark.offsetWidth)/2
- }
+ renderArts()
 }
-function localId(z,n){return (z<8?'B':'W')+(z%8+1)+'-'+n}
 function artSummary(){
  const b=r.battle,a=b?.arts;if(!a)return '';
  const kit=G.loadout(r),p=G.skillPreview(r);
  const lines=a.ids.map((id,k)=>{
-   const s=Arts.byId[id],n=a.bank[Arts.bankKeys[k]],plan=p.artPlans?.[k];
+   const s=Arts.byId[id],n=a.bank?.[Arts.bankKeys[k]],plan=p.artPlans?.[k];
    if(!s&&!n)return '';
-   return `<p><b class="${plan?.active?'accent':'gold'}">F${k+1}　${kit.names[k]}${plan?.active?' · 条件已达成':''}</b>${n?'　已蓄 +'+n:''}<br>${s?.desc||''}${plan?.hint?'　'+plan.hint:''}</p>`
+   if(s?.spell){
+     const left=window.FogSpells.remaining(b,s),cast=p.spellPlans?.[k];
+     const label=cast?.counterType==='light'?'轻型':cast?.counterType==='heavy'?'重型':'不取样';
+     return `<p class="abSpellLine"><b>${folioGlyph(s)} F${k+1}　${s.name} · ${folioElement(s)}　◆ ${kit.costs[k]}${left==null?'':' · 剩余 '+left+' 次'}</b><br>${kit.blocked[k]||label+' · '+(cast?.brief||s.brief)}${cast?.duration?' · '+cast.duration+' 秒':''}<br>基础效果　${s.outcome}。</p>`
+   }
+   return `<p><b class="${plan?.active?'accent':'gold'}">F${k+1}　${kit.names[k]}</b>${n?'　已蓄 +'+n:''}<br>${s?.desc||''}${plan?.hint?'　'+plan.hint:''}</p>`
  }).join('');
  return '<div class="note"><b>本战招式 · 已锁定</b>'+lines+
-   (a.ward?'下次攻击减伤 '+a.ward+'　':'')+(a.regen?.length?'待回复 '+a.regen.reduce((x,y)=>x+y,0)+'　':'')+
+   (b.magic?.layers?.length?'法盾分层　'+b.magic.layers.map(l=>l.hp+' 点 / '+l.left.toFixed(1)+' 秒').join('，')+'　':'')+
+   (a.ward?'下次穿盾减伤 '+a.ward+'　':'')+(a.regen?.length?'待回复 '+a.regen.reduce((x,y)=>x+y,0)+'　':'')+
    (a.future?'迟针待响　':'')+(a.ripple!=null?'潮绳已系　':'')+'</div>'
 }
 function artMeter(b,i,p,kit){
@@ -3766,23 +4394,18 @@ function artMeter(b,i,p,kit){
  card.classList.toggle('artOn',!!plan?.active);
  card.classList.toggle('artBank',!!plan?.banked);
  if(!s&&!plan?.banked)return;
- const title=s?[s.zone,s.name,s.desc,plan?.active?'条件达成':'等待触发',plan?.hint,kit.originalNames?.[i]]:[kit.names[i]];
- if(plan?.banked)title.push('已蓄 +'+plan.banked);
- if(i!==1&&card.title)title.push(card.title);
- card.title=title.filter(Boolean).join(' · ');
  const tag=card.querySelector('.sigil');
  if(s&&tag.dataset.art!==s.id){
    tag.dataset.art=s.id;tag.style.color=inkColors[s.index];
    tag.innerHTML=artSeal(s.zone)+'<span class="abType">'+icon(artIcons[i])+'</span>'
  }
- if(plan?.active||plan?.banked)$('skillName'+i).textContent=(plan.banked?'✦ ':'◆ ')+kit.names[i]
+ const title=s?['F'+(i+1),s.zone,s.name,s.desc,plan?.hint]:[kit.names[i]];
+ if(plan?.banked)title.push('已蓄 +'+plan.banked);
+ card.title=title.filter(Boolean).join(' · ');
+ if(plan?.banked)$('skillName'+i).textContent='✦ '+kit.names[i]
 }
-// 区域开放度仅作展示。单招、推荐套组、书架均按每一招的领悟记录判断。
 function folioReady(f,a){
  return !!a&&!f.start&&(f.trial||Arts.learned(r,a,f.open))
-}
-function folioCombo(group){
- return artPlaces[group]?.[2].map(i=>Arts.byId[localId(group,i)])||[]
 }
 function folioSource(f,a){
  if(a.boss){
@@ -3791,68 +4414,100 @@ function folioSource(f,a){
  }
  if(!f.learning&&!f.start)return a.index>=8?'选定航向并开出该分区第一格后，可装备当地招式。':
    a.special?'驱散此地的迷雾后学会秘传。':'驱散此地的迷雾，或在商店提前购买本招。';
- if(a.id==='B1-3'&&(f.start||!r.tiles[0].chest))return '打开起始营地的宝箱，即可获得这本技能书。';
- const tier=+a.id.split('-')[1]-6;
- const unlocked=f.learning?.tier??(typeof profile!=='undefined'?profile.station?.scrollTier||0:0);
- const extra=tier>unlocked?'灯树「技能传承」第 '+tier+' 阶开启掉落。':'';
- const source=a.index>=8?'在'+a.zone+'的邻屋找到证物后打开卷轴。':'在'+a.zone+'请教主楼导师、击败怪物或开启宝箱。';
- return extra+source+(a.index<8&&!a.special?'商人也有机会出售本书。':'')
+ if(a.id===window.FogLearn.firstBook&&(f.start||!r.tiles[0].chest))return '打开起始营地宝箱，必得《火球术》。';
+ // 署名：Codex（OpenAI）｜2026-12-26｜标明远海法术的首次供给幕，邻屋也遵循同一进度。
+ if(a.spell&&a.index>=8){
+   const act=a.index<13?'第三幕':a.index<15?'第四幕':'第五幕';
+   return act+'起，可在'+a.zone+'邻屋寻找卷轴，或从该阶段的宝箱、精英奖励和商人的异乡书位获取。'
+ }
+ return a.index>=8?'在'+a.zone+'的邻屋找到证物后打开卷轴。':'在'+a.zone+'请教主楼导师、击败怪物或开启宝箱。'
 }
 function folioStudy(f){
  const s=f.learning;
- if(f.start)return '<div class="abStudy">'+icon('book')+'<span><b>开局只有轻击和防御</b>　开营地宝箱拿书，按 L 答对 3 题领悟，按 K 自由装卸。</span></div>';
- if(!s)return '';
- const waiting=s.books.length||f.pending.length;
- const tip=waiting?'待学 '+s.books.length+' 本'+(f.pending.length?'　·　待选奖励 '+f.pending.length+' 份':''):
-   s.known.length?'已领悟的招式可免费装卸。':r.tiles[0].chest?'可从战利品、宝箱、建筑、导师或商人处获得技能书。':'先去开营地宝箱，获得第一本技能书。';
- return '<div class="abStudy">'+icon('book')+'<span><b>'+tip+'</b>　每本书累计答对 3 题即可领悟。</span>'+
-   btn('学习中心 · L '+icon('arrow'),'learnHub','action'+(waiting?' primary':''))+'</div>'
+ if(!s&&!f.start)return '';
+ const rates=window.FogLearn.ratesFor(f.start?(typeof profile!=='undefined'?profile:null):r);
+ const hint=f.start?'轻击、防御起步，首箱赠《火球术》。':!r.tiles[0].chest?'起始营地首箱赠《火球术》。':
+   f.pending.length?'有 '+f.pending.length+' 份奖励待选。':'招式可独立研习。';
+ return `<div class="abStudy">${icon('book')}<span><b>${hint}每本累计答对 3 词即可领悟。</b>
+   灯树传承提高掉书率 · 普通怪 ${Math.round(rates.monster*100)}% / 后续宝箱 ${Math.round(rates.chest*100)}%</span>${f.start?'':
+   btn('学习中心 · L '+icon('arrow'),'learnHub','action'+(s.books.length||f.pending.length?' primary':''))}</div>`
 }
-function renderArts(scrollList=0,focusInput=false){
- const f=folio,{where,trial,start,learning,zone,slot,ids,known}=f;
- const fr=(where==='trial'||where==='kit'?trialBand:trial||start?profile.expeditionBand:r.band)>=5;
- const phrase=a=>fr&&delfArtLines[a.id]||a.en;
- const normalize=t=>fr?t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/g,'oe').replace(/’/g,"'"):t.toLowerCase();
+// -1 全录，-2 已领悟，-3 待学和待选；0–15 当地，16 首领。
+const folioTypes={'':'所有招式',spell:'自由法术',fixed:'固定招式',worn:'已装配',area:'群攻法术',aid:'回复法术',guard:'防护法术',slow:'延迟法术',summon:'召唤法术',armor:'破甲 / 穿甲'};
+function folioMatch(f,a){
+ if(f.slot&&!folioSlots(a).includes(f.slot))return false;
+ if(f.element&&a.element!==f.element)return false;
+ if(f.cost&&parseInt(folioCost(a),10)!==+f.cost)return false;
+ if(!f.type)return true;
+ if(f.type==='worn')return f.ids.includes(a.id);
+ if(f.type==='fixed')return !a.spell;
+ if(!a.spell)return false;
+ const fx=a.fx;
+ return {spell:true,area:fx.all||fx.splash,aid:fx.heal||fx.regen,guard:fx.shield||fx.ward,
+   slow:fx.delay||fx.slow,summon:fx.summon,armor:fx.strip||fx.pierce}[f.type]
+}
+function folioFilter(key,options){
+ const keys=['',...Object.keys(options).filter(k=>k&&!(folio.start&&k==='worn'))];
+ return `<select data-filter="${key}" aria-label="${options['']}">${keys.map(k=>
+   `<option value="${k}"${k===folio[key]?' selected':''}>${options[k]}</option>`).join('')}</select>`
+}
+function renderArts(scrollList,searchCursor=null){
+ const f=folio,{where,trial,start,learning,zone,slot,ids}=f;
+ const fr=(where==='trial'||where==='kit'?(typeof trialBand!=='undefined'?trialBand:1):trial||start?(typeof profile!=='undefined'?profile?.expeditionBand:1):r.band)>=5; // 署名：Codex（OpenAI）｜2026-12-26｜无档案或试炼词书时图鉴回退英语。
+ const phrase=a=>fr&&(a.fr||delfArtLines[a.id])||a.en;
+ const normalize=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/œ/g,'oe').replace(/’/g,"'");
  const query=normalize(f.q.trim()),boss=zone===16,world=zone>=8&&!boss,begin=world?8:0;
  const ready=a=>folioReady(f,a);
- const results=folioArts.filter(a=>{
-   if(slot&&slot!==a.slot||known&&!ready(a))return false;
-   if(query)return normalize([a.zone,G.enemies[a.boss],a.name,a.story,phrase(a),a.zh,a.desc,a.id].join(' ')).includes(query);
-   return known||(boss?a.boss===f.boss:a.index===zone)
- });
- results.sort((a,b)=>a.index-b.index||Number(b.special)-Number(a.special)||a.slot-b.slot);
- const s=results.find(a=>a.id===f.focus)||results[0];f.focus=s?.id;
- const waiting=a=>learning&&learning.books.includes(a.id);
+ const waiting=a=>learning?.books.includes(a.id);
  const reserved=a=>f.pending.some(o=>o.ids.includes(a.id));
- const chosen=s&&ids.includes(s.id),ok=ready(s);
- const active=ok&&!trial&&!chosen&&r.station?.kit?.[['light','shield','attack','heal','jam'][s.slot-1]];
- const group=s?.index??zone,leader=s?.boss||f.boss,secret=group===16;
+ const results=folioArts.filter(a=>{
+   if(zone===-2&&!ready(a)||zone===-3&&!waiting(a)&&!reserved(a))return false;
+   if(zone>=0&&(boss?a.boss!==f.boss:a.index!==zone))return false;
+   if(!folioMatch(f,a))return false;
+   return !query||normalize([a.zone,G.enemies[a.boss],a.name,a.story,a.fr||delfArtLines[a.id],a.en,a.zh,a.desc,a.id,
+     a.spell?folioElement(a)+'系 法术':'F'+a.slot+' '+Arts.base[a.slot-1]].join(' ')).includes(query)
+ });
+ results.sort((a,b)=>Number(!!b.spell)-Number(!!a.spell)||a.index-b.index||a.slot-b.slot);
+ const s=results.find(a=>a.id===f.focus)||results[0];f.focus=s?.id;
+ const chosen=s?ids.indexOf(s.id):-1,ok=ready(s);
+ const group=s?.index??(zone>=0?zone:7),leader=s?.boss||f.boss,secret=group===16;
  const place=secret?'首领秘技':Arts.zones[group],tone=inkColors[group];
  const [location,tip]=secret?[G.enemies[leader],leader==='whale'?'通关后选一本秘技，留给下一次旅程。':'战胜这位首领后，可从三本秘技中挑选一本。']:artPlaces[group];
  const combo=secret?Arts.bossList.filter(a=>a.boss===leader):folioCombo(group);
  const tab=(label,act,on,cls='')=>btn(label,act,'abTab '+cls,'aria-pressed="'+!!on+'"');
- const segments=(learning?tab('已领悟 '+learning.known.length,'artKnown',known):'')+
-   tab('八地群系','artGroup:0',!known&&!world&&!boss)+tab('远方世界','artGroup:1',!known&&world)+
-   tab('首领秘技','artGroup:2',!known&&boss);
+ const segments=tab('全录','artGroup:-1',zone===-1)+(learning?
+   tab('已领悟 '+learning.known.length,'artGroup:-2',zone===-2)+tab('待学 / 待选','artGroup:-3',zone===-3):'')+
+   tab('沿岸八地','artGroup:0',zone>=0&&zone<8)+tab('远方世界','artGroup:1',world)+tab('首领秘技','artGroup:2',boss);
  const badge=items=>{
-   if(trial)return '';
+   if(trial||start)return '';
    if(items.some(waiting))return ' · 待学';
    const n=items.filter(ready).length;
-   return n?' · '+n:' · 锁'
+   return n?' · '+n:''
  };
- const zones=known?'':boss?folioBosses.map(id=>tab(artSeal('首领秘技')+G.enemies[id]+badge(Arts.bossList.filter(a=>a.boss===id)),
-   'artBoss:'+id,f.boss===id&&!query,'abZone')).join(''):
-   Arts.zones.slice(begin,begin+8).map((name,j)=>tab(artSeal(name)+name+badge(Arts.list.filter(a=>a.zone===name)),
-   'artZone:'+(begin+j),zone===begin+j&&!query,'abZone')).join('');
- const status=a=>waiting(a)?'待学':reserved(a)?'待选':!ready(a)?'未学':a.boss?'秘技':
-   a.special?'秘传':learning&&!known?'已学':!trial&&!learning&&!f.open.has(a.zone)?'已购':'';
+ const zones=zone<0?'':boss?folioBosses.map(id=>tab(artSeal('首领秘技')+G.enemies[id]+badge(Arts.bossList.filter(a=>a.boss===id)),
+   'artBoss:'+id,f.boss===id,'abZone')).join(''):
+   Arts.zones.slice(begin,begin+8).map((name,j)=>tab(artSeal(name)+name+badge(folioArts.filter(a=>a.zone===name)),
+   'artZone:'+(begin+j),zone===begin+j,'abZone')).join('');
+ const status=a=>waiting(a)?'待学':reserved(a)?'待选':!ready(a)?'':a.boss?'秘技':
+   a.special?'秘传':learning&&zone!==-2?'已学':!trial&&!learning&&!f.open.has(a.zone)?'已购':'';
  const row=results.map(a=>{
-   const mark=status(a);
-   return btn(`<span>F${a.slot}</span><b>${a.name}${mark?'<em>'+mark+'</em>':''}</b><small>${query||known?a.zone:Arts.base[a.slot-1]}</small>${ids.includes(a.id)?icon('check'):''}`,
+   const pos=ids.indexOf(a.id),mark=pos>=0?'已装 F'+(pos+1):status(a);
+   return btn(`${folioGlyph(a)}<b>${a.name}${mark?'<em>'+mark+'</em>':''}</b><small>${a.spell?folioElement(a):'F'+a.slot} · ◆${folioCost(a)}</small>`,
      'artPick:'+a.id,'abRow','aria-pressed="'+(a===s)+'"')
  }).join('');
+ const names=Arts.base.map((_,k)=>artName(where,k));
+ const manual=k=>!start&&!trial&&r.station?.kit?.[['light','shield','attack','heal','jam'][k]];
  function manage(a){
-   if(ok)return btn((chosen?'卸下':'装入 F'+a.slot)+' · '+a.name,'artEquip:'+a.id,'action '+(chosen?'':'primary'));
+   if(ok){
+     const preferred=slot||a.slot;
+     return '<div class="abDest">'+folioSlots(a).map(n=>{
+       const k=n-1,off=k===chosen,replace=ids[k]||manual(k);
+       const label=off?'卸下':chosen>=0?'移至':replace?'替换':'装入';
+       const detail=off?'已装配':(manual(k)?'手册 · ':'')+names[k];
+       return btn(`<b>${label} F${n}</b><small>${detail}</small>`,'artEquip:'+a.id+':'+k,
+         'abTo'+(off?' equipped':n===preferred?' preferred':''))
+     }).join('')+'</div>'
+   }
    if(waiting(a)){
      const rec=learning.records?.[a.id],n=rec?.done?.length||0;
      return main((n||rec?.miss?'继续领悟':'开始领悟')+' · '+n+'/3','learnRead:'+a.id)
@@ -3860,98 +4515,126 @@ function renderArts(scrollList=0,focusInput=false){
    if(reserved(a))return main('前往选择奖励','learnHub');
    return '<span>'+folioSource(f,a)+'</span>'
  }
+ const type=s?.spell?folioElement(s)+'系 · 自由栏':secret?'秘技':s?.special?'秘传':'固定栏';
  const rule=s?`<article class="abDetail">
-   <div class="abSeal">${artSeal(place)}<div><small>${place}　/　${location}</small><h3>${s.name} ${secret?'<em>秘技</em>':s.special?'<em>秘传</em>':''}</h3></div></div>
-   <div class="abKind"><strong>F${s.slot} · ${Arts.base[s.slot-1]}　◆ ${Arts.price[s.slot-1]}</strong>　${s.cost}</div>
-   <p class="abRule"><b>${s.trigger}</b>，${s.outcome}。</p>
+   <div class="abSeal">${s.spell?folioGlyph(s):artSeal(place)}<div><small>${place}　/　${location}</small><h3>${s.name}<em>${type}</em></h3></div></div>
+   <div class="abKind">${s.spell?`<strong>◆ ${s.cost}</strong>　F3 / F4 / F5 任选一栏`:
+     `<strong>F${s.slot} · ${Arts.base[s.slot-1]}　◆ ${folioCost(s)} 充能</strong>${s.boss?s.cost:'施放即生效'}`}</div>
+   <p class="abRule">${s.boss?'<b>'+s.trigger+'</b>，':''}${s.outcome}。</p>
    <p class="abLore">${s.story}</p>
    <div class="abEn"><strong lang="${fr?'fr':'en'}">${phrase(s)}</strong><span>${s.zh}</span></div>
    <div class="abEquip">${manage(s)}</div>
-  </article>`:'<article class="abDetail"><p>'+(known&&!learning.known.length?'还未领悟招式。进入学习中心，选一本书开始。':'换个词，或清除筛选再查。')+'</p></article>';
- const slots=Arts.base.map((name,k)=>btn(`<span>F${k+1}</span><b>${artName(where,k)}</b>`,'artSlot:'+(k+1),'abEquipped',
-   'aria-pressed="'+(slot===k+1)+'" title="筛选 '+name+'"')).join('');
+  </article>`:`<article class="abDetail abEmpty"><p>${zone===-2&&!learning.known.length?'还未领悟招式。进入学习中心，选一本书开始。':
+   zone===-3&&!learning.books.length&&!f.pending.length?'没有待学书卷或待选奖励。':'没有匹配的招式。试试其他词或放宽筛选。'}</p>${btn('查看全录','artClear','abSet')}</article>`;
+ const slots=names.map((name,k)=>btn(`<span>F${k+1}</span><b>${name}</b>`,'artSlot:'+(k+1),'abEquipped',
+   'aria-pressed="'+(slot===k+1)+'" title="筛选可装入 F'+(k+1)+' 的招式"')).join('');
  const filter=tab('全部栏位','artSlot:0',!slot)+(start?'':tab('重置招式','artReset',false));
- const warn=start?'开宝箱、击败怪物、向导师求学或向商人买书。到达新地区不会自动领悟招式。':
-   trial?(training.attack==='tide'?'潮汐无法获得过载蓄力。装入 F3 招式将切回过载。':'试炼搭配独立。冒险时需要获得书卷并答题领悟。'):
-   active?'装入时卸下同栏手册「'+artName(where,s.slot-1)+'」，可在随行中换回。':
-   learning?'同栏只能装备一招。F3 至 F5 卸下后会空置，可随时换回。':'驱雾习得当地九招。购书可提前学一招，同栏互斥。';
- const label=known?'已领悟':query?'全录检索':boss?G.enemies[f.boss]:Arts.zones[zone];
- $('folio').innerHTML=`${folioStudy(f)}<div class="abBar"><div>${segments}</div><label>${icon('search')}<input id="artSearch" type="search" maxlength="32" placeholder="搜招式、效果或${fr?'法文':'英文'}" aria-label="搜索招式、效果或${fr?'法文':'英文'}"></label></div>
+ const warn=start?'宝箱、怪物、建筑、导师和商人都可能带来技能书。':trial?'试炼里每招都能直接试用，搭配只在试炼生效。':
+   s&&ok&&folioSlots(s).some(n=>manual(n-1))?'装入时会卸下对应手册，可在随行中换回。':
+   learning?'同一招只能装一栏，换栏会腾出原位。F3 至 F5 空栏时无法施放。':'驱雾可习得当地招式，购书可提前学一招。';
+ const label=zone===-1?'全录':zone===-2?'已领悟':zone===-3?'待学 / 待选':boss?G.enemies[f.boss]:Arts.zones[zone];
+ const setReady=s&&!secret&&combo.length===3&&combo.every(ready);
+ const filters=folioFilter('type',folioTypes)+folioFilter('element',{'':'全部元素',...window.FogSpells.schools})+
+   folioFilter('cost',{'':'基础充能',1:'◆ 1',2:'◆ 2',3:'◆ 3 / 3+',4:'◆ 4',5:'◆ 5'});
+ $('folio').innerHTML=`${folioStudy(f)}<div class="abBar"><div>${segments}</div><label>${icon('search')}<input id="artSearch" type="search" maxlength="32" placeholder="搜名称、效果、英法短句" aria-label="搜索名称、效果、英法短句"></label></div>
  ${zones?'<div class="abZones'+(boss?' abBosses':'')+'">'+zones+'</div>':''}
- <div class="abPage" style="--tone:${tone}"><div class="abLeft"><small>${label}　·　${results.length} 招${slot?'　/　F'+slot:''}</small><div id="abRows">${row||'<small>没有符合条件的招式</small>'}</div></div>${rule}
- <aside class="abRoute"><small>${secret?'秘技　/　'+location:'推荐连招　/　'+place}</small>
- <div>${combo.map(a=>btn(icon(artIcons[a.slot-1])+' F'+a.slot+'　'+a.name,'artJump:'+a.id,'abLink')).join('')}</div>
+ <div class="abFacets">${filters}${btn('清除筛选','artClear','abTab')}</div>
+ <div class="abPage" style="--tone:${tone}"><div class="abLeft"><small aria-live="polite">${label}　·　${results.length} 招${slot?'　/　F'+slot:''}</small><div id="abRows">${row||'<small>没有符合条件的招式</small>'}</div></div>${rule}
+ <aside class="abRoute">${s?`<small>${secret?'首领秘技　/　'+location:'推荐搭配　/　'+place}</small>
+ <div>${combo.map(a=>btn(folioGlyph(a)+' F'+a.slot+'　'+a.name+'<small>◆'+folioCost(a)+'</small>','artJump:'+a.id,'abLink')).join('')}</div>
  <p>${tip}</p>
- ${!secret&&combo.every(ready)?btn('装上这组','artSet:'+group,'abSet','title="保留其他栏位"'):''}
+ ${setReady?btn('整组装入 F3–F5','artSet:'+group,'abSet','title="替换后三栏，保留 F1 和 F2"'):''}`:
+ '<small>查找招式</small><p>元素只适用于法术。试试选择 F3、F4 或 F5，或切换到全录查找其他地区的招式。</p>'}
  <small class="abWarn">${warn}</small></aside></div>
  <div class="abFeet"><div class="abSlots">${slots}</div><div class="abFilter">${filter}</div></div>
- <div class="abEnd"><small>点栏位筛选 · 同类蓄力取高 · 费用以实战为准</small>${where==='home'?main('前往试炼 '+icon('arrow'),'artTrial'):main(start?'返回出发准备':'完成搭配','close')}</div>`;
- $('abRows').scrollTop=scrollList;
+ <div class="abEnd"><small>点栏位筛选 · ◆ 为基础充能，实战以技能栏为准</small>${where==='home'?main('前往试炼 '+icon('arrow'),'artTrial'):main(start?'返回出发准备':'完成搭配','close')}</div>`;
+ const rows=$('abRows'),mark=rows.querySelector('[aria-pressed=true]');
+ rows.scrollTop=scrollList??0;
+ if(mark){
+   const box=rows.getBoundingClientRect(),current=mark.getBoundingClientRect();
+   if(current.top<box.top||current.bottom>box.bottom)rows.scrollTop+=current.top-box.top-(box.height-current.height)/2
+ }
  const input=$('artSearch');input.value=f.q;
- if(focusInput){input.focus({preventScroll:true});input.setSelectionRange(f.q.length,f.q.length)}
- input.oninput=e=>{if(!e.isComposing){f.q=input.value;renderArts(0,true)}};
- input.oncompositionend=()=>{if(input.isConnected){f.q=input.value;renderArts(0,true)}};
+ if(searchCursor!==null){input.focus({preventScroll:true});input.setSelectionRange(searchCursor,searchCursor)}
+ const search=()=>{if(input.isConnected){f.q=input.value;renderArts(0,input.selectionStart??f.q.length)}};
+ input.oninput=e=>{if(!e.isComposing)search()};
+ input.oncompositionend=search;
+ $('folio').querySelectorAll('[data-filter]').forEach(node=>node.onchange=()=>{
+   f[node.dataset.filter]=node.value;renderArts();
+   $('folio').querySelector('[data-filter="'+node.dataset.filter+'"]').focus({preventScroll:true})
+ })
 }
-function artAction(action,v){
+function artAction(action,v,z){
  if(action==='arts'){showArts(v);return true}
  if(modalKey!=='artbook'||!action.startsWith('art'))return false;
- const f=folio,{ids,trial,start}=f;
- const scroll=$('abRows').scrollTop,left=$('abRows').scrollLeft;
- const put=s=>{
-   if(!folioReady(f,s))return;
-   if(!trial){Arts.equip(r,s.id);return}
-   ids[s.slot-1]=s.id;
-   if(s.slot===2)training.shield='basic';
-   if(s.slot===3)training.attack='overload'
+ const f=folio,{ids,trial,start}=f,scroll=$('abRows').scrollTop;
+ const put=(a,k=a.slot-1)=>{
+   if(!folioReady(f,a)||!folioSlots(a).includes(k+1))return;
+   if(!trial){Arts.equip(r,a.id,k);f.ids=r.arts;return}
+   const old=ids.indexOf(a.id);
+   if(old>=0)ids[old]=null;
+   ids[k]=a.id;
+   if(k===1)training.shield='basic';
+   if(k===2)training.attack='overload'
  };
- const browse=(zone,boss=f.boss)=>{
-   f.known=false;f.zone=zone;f.boss=boss;f.q='';f.focus=null
- };
+ const clear=()=>Object.assign(f,{zone:-1,slot:0,q:'',type:'',element:'',cost:'',focus:null});
  switch(action){
-  case 'artKnown':if(f.learning){f.known=true;f.q='';f.focus=null;f.slot=0}break;
-  case 'artGroup':if([0,1,2].includes(+v))browse(+v*8);break;
-  case 'artZone':if(Arts.zones[+v])browse(+v);break;
-  case 'artBoss':if(folioBosses.includes(v))browse(16,v);break;
-  case 'artSlot':if(+v>=0&&+v<=5){f.slot=f.slot===+v?0:+v;f.focus=null}break;
+  case 'artClear':clear();break;
+  case 'artGroup':
+    if([-1,0,1,2].includes(+v)||f.learning&&[-2,-3].includes(+v)){
+      f.zone=+v<0?+v:+v*8;f.focus=null
+    }
+    break;
+  case 'artZone':if(Arts.zones[+v]){f.zone=+v;f.focus=null}break;
+  case 'artBoss':if(folioBosses.includes(v)){f.zone=16;f.boss=v;f.focus=null}break;
+  case 'artSlot':if(+v>=0&&+v<=5)f.slot=f.slot===+v?0:+v;break;
   case 'artJump':{
     const a=Arts.byId[v];if(!a)return true;
-    browse(a.index,a.boss);f.slot=0;f.focus=v;break
+    clear();f.zone=a.index;if(a.boss)f.boss=a.boss;f.focus=v;break
   }
   case 'artPick':f.focus=v;break;
   case 'artReset':
     if(start)return true;
-    ids.fill(null);if(trial){training.shield='basic';training.attack='overload'}f.slot=0;f.q='';break;
-  case 'artEquip':
-    if(!folioReady(f,Arts.byId[v]))return true;
-    if(ids.includes(v))ids[ids.indexOf(v)]=null;else put(Arts.byId[v]);break;
+    if(trial){ids.fill(null);training.shield='basic';training.attack='overload'}
+    else Arts.clearSlot(r,null);
+    clear();break;
+  case 'artEquip':{
+    const a=Arts.byId[v],k=z==null?(ids.includes(v)?ids.indexOf(v):a?.slot-1):+z;
+    if(!folioReady(f,a)||!folioSlots(a).includes(k+1))return true;
+    if(ids[k]===v){if(trial)ids[k]=null;else Arts.clearSlot(r,k)}
+    else put(a,k);
+    break
+  }
   case 'artSet':{
     const combo=folioCombo(+v);
-    if(!combo.length||!combo.every(a=>folioReady(f,a)))return true;
-    combo.forEach(put);break
+    if(combo.length!==3||!combo.every(a=>folioReady(f,a)))return true;
+    combo.forEach(a=>put(a));break
   }
   case 'artTrial':if(f.where==='home'){trialSeed=seed();setup(true)}return true;
   default:return false
  }
  if(!start&&!trial&&['artReset','artEquip','artSet'].includes(action))save();
  const stay=['artPick','artSet','artEquip'].includes(action);
+ const focus=document.activeElement?.dataset.act;
  renderArts(stay?scroll:0);
- if(stay)$('abRows').scrollLeft=left;
- if(action==='artJump')$('abRows').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(focus)$('folio').querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true});
  return true
 }
+
 
 function trainingPanel(){
  const shieldText={basic:'可以提前举盾',echo:'完整挡住一次攻击，返 1 点充能，每次开盾限一次',thin:'临近命中再开盾'};
  const option=(slot,id,o,desc,symbol)=>btn(icon(symbol)+'<b>'+o.name+' ◆'+o.cost+(id==='overload'?'+':'')+'</b><small>'+desc+'</small>',
-   'equip:'+slot+':'+id,'loot'+(training[slot]===id?' sel':''),'aria-pressed="'+(training[slot]===id)+'"');
+   'equip:'+slot+':'+id,'loot'+(!trialArts[slot==='shield'?1:2]&&training[slot]===id?' sel':''),'aria-pressed="'+(!trialArts[slot==='shield'?1:2]&&training[slot]===id)+'"');
  dialog('trainingKit','TRAINING GROUNDS','搭配技能',`
-   <p>仅在试炼场生效。更换盾牌和过载会替换同栏地方招式。</p>
+   <p>在招式录里直接装配法术。下方的防御和攻击选项会替换对应栏位。仅在试炼场生效。</p>
    ${artButton('kit')}
+   <p class="accent">${trialArts.map((id,i)=>'F'+(i+1)+' '+artName('kit',i)).join('　')}</p>
    <h3>F2　防御</h3><div class="shelf">${Object.entries(G.shields).map(([id,o])=>
      option('shield',id,o,o.power+' 盾 · '+o.seconds+' 秒<br>'+shieldText[id],id==='echo'?'retry':id==='thin'?'diamond':'shield')).join('')}</div>
    <h3>F3　攻击</h3><div class="shelf attackPair">${Object.entries(G.attacks).map(([id,o])=>
      option('attack',id,o,id==='tide'?'每个敌人受 '+o.multi+' 伤害，只剩一只时打 '+o.single:'用尽所有充能，每点对目标造成 '+o.perCharge+' 伤害',id==='tide'?'tide':'bolt')).join('')}</div>
-   <p>两种攻击都不能连续释放。先用一次其他技能，才能再次使用 F3。</p>
+   <p>充能足够就能连续释放。过载至少需要 3 点，默认一次消耗全部充能。法术只消耗标出的点数。</p>
    <div class="actions">${btn('恢复默认','resetKit')+main('完成搭配','close')}</div>`,()=>setup(true),true);
 }
 // 署名：Codex（OpenAI）｜2026-12-25｜八地怪物图鉴、独立动作预览、支路观察与正式冒险记录。由 build.py 嵌入 app.js。
@@ -4002,45 +4685,62 @@ function showWild(id){
   <div class="wildFoot"><small>冒险中观察或迎战即可收录。试炼不计入记录。</small>${btn('返回','close')}${screen==='home'?main(icon('sword')+' 试炼 · '+row.name,'wildTrial'):''}</div>`,back,true);
  exhibit(id)
 }
-// 始终复用一个预览场景。脱离弹窗后停绘，换页时取消上一份异步模型的挂载。
+// 署名：Codex（OpenAI）｜2026-12-26｜复用哨站画布，关闭、切种或观察时撤下旧角色并取消异步挂载。
 function exhibit(id,initialMotion=0){
- const box=$('panel').querySelector('.wildScene'),controls=$('panel').querySelector('.motions');
+ studio?.stop();
+ const panel=$('panel'),box=panel.querySelector('.wildScene'),controls=panel.querySelector('.motions');
  const T=window.THREE;
- if(!box||!T||!window.DecompressionStream)return;
- if(studio===undefined){
-  try{
-   const canvas=document.createElement('canvas');
-   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'});
-   if(!context){studio=null;return}
-   const gl=new T.WebGLRenderer({alpha:true,antialias:true,canvas,context});
-   const scene=new T.Scene(),camera=new T.OrthographicCamera(-2,2,2,-2,.1,40);
-   FogActors.lights(scene);camera.position.set(0,2.35,10);camera.lookAt(0,1.36,0);
-   gl.setClearColor(0,0);gl.setPixelRatio(Math.min(devicePixelRatio||1,1.65));
-   studio={gl,scene,camera}
-  }catch{studio=null}
+ if(!box||!T||!window.DecompressionStream||!hub?.borrow)return;
+ const still=box.firstElementChild;
+ let live,lease,raf=0,observer;
+ const view=studio={stop(){
+   if(studio!==view)return;
+   studio=null;observer?.disconnect();cancelAnimationFrame(raf);
+   live?.dispose?.();live?.body.removeFromParent();
+   lease?.dispose();
+   if(still)still.hidden=false;
+   if(controls)controls.hidden=true;
+   box.onpointerdown=box.onpointermove=box.onpointercancel=box.onlostpointercapture=box.onpointerup=null
+ }};
+ if(typeof MutationObserver!=='undefined'){
+  observer=new MutationObserver(()=>{if(!box.isConnected)view.stop()});
+  observer.observe(panel,{childList:true})
  }
- if(!studio)return;
  FogActors.preload(id,true).then(()=>{
-  if(!box.isConnected)return;
-  const {gl,scene,camera}=studio,canvas=gl.domElement;
-  if(studio.live)scene.remove(studio.live.body);
-  const live=studio.live=FogActors.actor(id,true,2.75,3.5);
-  scene.add(live.body);live.body.rotation.y=-.38;
-  canvas.setAttribute('aria-label',G.enemies[id]+'，左右拖动旋转');canvas.title='左右拖动旋转';
-  box.replaceChildren(canvas);if(controls)controls.hidden=false;
+  if(studio!==view||!box.isConnected){view.stop();return}
+  const slot=document.createElement('canvas');box.append(slot);
+  slot.setAttribute('aria-label',G.enemies[id]+'，左右拖动旋转');
+  const fallback=lost=>{
+   if(still)still.hidden=!lost;
+   if(controls)controls.hidden=lost
+  };
+  lease=hub.borrow(slot,lost=>{
+   fallback(lost);
+   if(lost||!lease)return;
+   // 恢复后立即补一帧。被节流的预览不等待原来的动画回调，也不启动第二条绘制循环。
+   cancelAnimationFrame(raf);prev=0;frame(performance.now())
+  });
+  if(!lease){slot.remove();view.stop();return}
+  const {gl,canvas}=lease;
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-2,2,2,-2,.1,40);
+  FogActors.lights(scene);camera.position.set(0,2.35,10);camera.lookAt(0,1.36,0);
+  gl.setClearColor(0,0);gl.setPixelRatio(Math.min(window.devicePixelRatio||1,1.65));
+  live=FogActors.actor(id,true,2.75,3.5);
+  scene.add(live.body);live.body.rotation.y=-.38;canvas.title='左右拖动旋转';
+  fallback(lease.lost);
   let motion=initialMotion,dragX=null,prev=0,width=0,height=0;
   Array.from(controls?.children||[]).forEach((b,i)=>b.onclick=()=>{
    motion=i;
    Array.from(controls.children).forEach((n,j)=>n.setAttribute('aria-pressed',String(i===j)));
-   [live.actions.Idle,live.actions.Patrol,live.actions.Skill][i].reset().play()
+   [live.actions.Idle,live.actions.Patrol,live.actions.Skill][i]?.reset().play()
   });
   box.onpointerdown=e=>{dragX=e.clientX;box.setPointerCapture(e.pointerId)};
   box.onpointermove=e=>{if(dragX!==null){live.body.rotation.y+=(e.clientX-dragX)*.018;dragX=e.clientX}};
   box.onpointercancel=box.onlostpointercapture=box.onpointerup=()=>{dragX=null};
   function frame(t){
-   if(!box.isConnected||studio.live!==live)return;
-   requestAnimationFrame(frame);
-   if(t-prev<1000/32)return;
+   if(!box.isConnected||studio!==view){view.stop();return}
+   raf=requestAnimationFrame(frame);
+   if(lease.lost||document.hidden||t-prev<1000/32)return;
    const w=box.clientWidth,h=box.clientHeight;
    if(!w||!h)return;
    if(width!==w||height!==h){
@@ -4051,8 +4751,8 @@ function exhibit(id,initialMotion=0){
    live.step(Math.min((t-prev)/1000,.075),+(motion===1),+(motion===2));prev=t;
    gl.render(scene,camera)
   }
-  requestAnimationFrame(frame)
- }).catch(err=>console.warn('保留图鉴肖像',id,err))
+  frame(performance.now())
+ }).catch(err=>{view.stop();console.warn('保留图鉴肖像',id,err)})
 }
 // 观察动作仅播放目击段落，不触发机关或改动它们的答案。
 const wildActs={
@@ -4129,7 +4829,7 @@ function setup(trial){
  <div class="note"><div class="statrow"><div><small>战斗答错扣最大生命</small><b>${d.wrongPercent}%</b></div><div><small>拼写题</small><b>${d.ABC[2]}%</b></div><div><small>敌人生命</small><b>×${d.hp.toFixed(2)}</b></div></div>
  <p>${frenchBand(trial?trialBand:profile.expeditionBand)?'法选中':'英选中'} ${d.ABC[0]}%　·　${frenchBand(trial?trialBand:profile.expeditionBand)?'中选法':'中选英'} ${d.ABC[1]}%　·　敌人伤害 ×${d.damage.toFixed(2)}</p></div>
   ${trial?btn(icon('shield')+'搭配技能 <span>F2　'+artName('trial',1)+'　 /　 F3　'+artName('trial',2)+'</span>'+icon('arrow'),'trainingKit','action kitChoice'):''}
-  <p>${trial?jobs[profile.job].name+'参加试炼 · 独立选择词库，试炼不计入招募。':'初始仅有轻击和防御。开营地宝箱得 F3 技能书，按 L 答对 3 题领悟。五幕共 30 格，第 12 格可回营。'+(profile.nextLesson?' 本局可在研习页领取吞雾鲸传承。':'')}</p>
+  <p>${trial?jobs[profile.job].name+'参加试炼 · 独立选择词库，试炼不计入招募。':'初始仅有轻击和防御。开营地宝箱得《火球术》，按 L 答对 3 个词领悟，按 K 换招。五幕共 30 格，第 12 格可回营。'+(profile.nextLesson?' 本局可在研习页领取吞雾鲸传承。':'')}</p>
  ${!trial?btn(portrait(profile.job)+'<span><b>'+jobs[profile.job].title+' · '+jobs[profile.job].name+'</b><small>'+jobs[profile.job].desc+'</small></span><strong>换人 '+icon('arrow')+'</strong>','roster','action selectedMember'):''}
  ${!trial&&profile.run&&!profile.run.done?'<p><b class="red">确认出发将替换未完成的冒险。</b></p>':''}
  <div class="actions">${btn('返回','close')+main(icon('sword')+(trial?'进入试炼':'确认出发'),trial?'startTrial':'start')}</div>`)
@@ -4548,11 +5248,12 @@ function mechanismPrompt(state){
    `<div class="mechOpts">${q.options.map((s,i)=>btn('<kbd>'+(i+1)+'</kbd><span>'+s+'</span>','mech:'+token+':'+i,'action','aria-keyshortcuts="'+(i+1)+'"')).join('')}</div>`;
  dialog('mechanism','机关答题　/　'+deckName(),label,`
    <div class="mechBar"><span>${icon('book')} ${mode}</span><span>${icon('heart')} ${fmt(r.hp)} / ${r.maxHp}</span></div>
-   <h3 class="mechWord">${q.stem}<small>${showPos(w)}</small></h3>
+   <h3 class="mechWord">${q.stem}<small>${showPos(w)}</small>${q.mode==='A'?quickVoice(w):''}</h3>
    ${options}
    <div class="mechCost${fatal?' danger':''}"><span>答错扣最大生命的 4%</span><b>−${fmt(cost)} 生命${fatal?' · 将结束冒险':''}</b></div>
    <div class="mechFoot"><small>答对后执行一次操作。取消不扣血。</small>${btn('取消','close')}</div>`,
    ()=>{if(side){seaPaper=null;save();state.back();return}G.cancelMechanism(r,token);close();save()});
+ if(q.mode==='A')speakWord(w);
  if(spell){
    const input=$('mechInput');
    if(isFrench(w))FogFrench.bind(input,$('panel'));
@@ -4591,11 +5292,12 @@ function showMechanismError(ans,text,state){
  dialog(r.done?'fallen':'mistake','机关答题　/　'+deckName(),r.done?'生命耗尽，冒险结束':'答错了，机关保持原状',`
   <div class="mechCost"><span>最大生命的 4%　·　−${fmt(ans.loss)} 生命</span><b>剩余 ${fmt(r.hp)} / ${r.maxHp}</b></div>
   <div class="mechNote"><div class="mechCode"><b>${showTerm(w)} · ${w.zh}</b><small>已记录错词</small></div>
-   <p class="badInput" id="givenAnswer"></p>${w.example?'<p>'+w.example+'</p>':''}</div>
+   ${FogVoice.buttons(w)}
+   <p class="badInput" id="givenAnswer"></p>${w.example?'<p>'+showExample(w)+'</p>':''}</div>
   ${r.done?'<p>本局结算获得 <b class="gold">'+seaReward(r)+' 晶砂</b>。可在探险书屋复习错词。</p>':''}
   <div class="actions">${buttons}</div>`,r.done?null:side?state.back:close);
  $('givenAnswer').textContent='你的答案　'+text+'　　正确答案　'+ans.correct;
-
+ speakWord(w)
 }
 function interactQuest(id){
  const step=G.work(r,id);
@@ -4665,7 +5367,8 @@ function encounter(id,ambushed=false,mode=''){
  <div class="note">${peek.length?'<p class="accent">先读　'+peek.map(w=>showTerm(w)+' · '+w.zh).join('　/　')+'</p>':''}
  ${[...new Set(info.foes.map(f=>G.beasts[f.kind]?.tip).filter(Boolean))].map(h=>'<p class="gold">'+h+'</p>').join('')}<p>${tip}${info.foes.length>1?'点血条或按 Tab 切换目标。':''}</p>
   <p>开局充能 ${simulated.battle?.charge??info.charge}${info.tubeStart?'（管组 1，带入 '+info.carried+'）':''}${info.towerUsed?'（含晶塔 1）':r.towerCharge?'（已满，晶塔充能保留）':''}　·　答错扣最大生命 ${levels[r.level-1].wrongPercent}%</p>
- <p>首击 ${preview.light}　·　首盾 ${preview.shield} 点 / ${fmt(preview.seconds)}s　·　急救 ${opening.locked?.[3]?opening.names[3]:opening.blocked[3]?'禁用':preview.heal}</p>
+ <p>首击 ${preview.light}　·　首盾 ${preview.shield} 点 / ${fmt(preview.seconds)}s</p>
+ <p class="accent">${[2,3,4].filter(k=>!opening.locked[k]).map(k=>'F'+(k+1)+' '+opening.names[k]+' ◆'+opening.costs[k]+(k===2&&!opening.spells?.[k]&&opening.attack===G.attacks.overload?'+':'')).join('　')||'空栏可在探索时按 L 研习、按 K 装配'}</p>
   ${G.buffs(r).rain?'<p>遮雨布 · 前两次答错各少扣 '+G.buffs(r).rain+' 生命</p>':''}
  ${r.lit?.strong?`<p class="accent">${names[r.lit.kind]} · ${G.sealDesc[r.lit.kind]}</p>`:''}
   ${r.pending!==null?`<b class="gold">${names[r.pending]}　·　${G.giftDesc[r.pending]}</b>`:''}</div>
@@ -4725,13 +5428,13 @@ function combat(fresh=false){
  if(tutorial.active)drillFight.init();
   const b=r.battle;equipped=G.loadout(r);
   $('controls').innerHTML=`<div class="energy"><span>充能　<b id="energyVal"></b> / 5</span><div class="diamonds" id="pips"></div></div>
-  <div class="skills">${equipped.names.map((n,k)=>btn(`<span class="sigil">${icon(['sword','shield',equipped.attack===G.attacks.tide?'tide':'bolt','plus','signal'][k])}</span><span><span id="skillName${k}">${n}</span> <sup>◆${equipped.costs[k]}</sup><small id="sk-${k}"></small></span>`,'skill:'+k,'skill',`id="s${k}" title="F${k+1} · ${n}"`)).join('')}</div>
+  <div class="skills">${equipped.names.map((n,k)=>btn(`<span class="sigil">${equipped.spells?.[k]?FogSpellFX.icon(equipped.spells[k]):icon(['sword','shield',equipped.attack===G.attacks.tide?'tide':'bolt','plus','signal'][k])}</span><span><span id="skillName${k}">${n}</span> <sup>◆${equipped.costs[k]}</sup><small id="sk-${k}"></small></span>`,'skill:'+k,'skill',`id="s${k}" title="F${k+1} · ${n}"`)).join('')}</div>
  <div id="costline">答错扣最大生命 ${levels[r.level-1].wrongPercent}%　·　护盾不抵挡</div>`;
  $('combat').classList.toggle('triple',b.foes.length===3);
  $('foes').innerHTML=b.foes.map((f,i)=>btn('','target:'+i,'meter','id="foe'+i+'"')).join('');
  const intro=arena.begin?.(b,G.enemies[b.enemy],fresh);
  if(fresh&&bossScene(b))sound(b.enemy==='boss'?'gate':'boss');
- meterKey='';renderQuestion();meters();drawArena();
+ meterKey='';renderQuestion(fresh&&!(intro>0));meters();drawArena();
  if(!present('intro',intro))last=performance.now()
 }
 let meterKey='';
@@ -4741,9 +5444,17 @@ function drawArena(){
 function bar(percent,cls=''){return `<div class="bar ${cls}"><span style="width:${Math.min(100,Math.max(0,percent))}%"></span></div>`}
 function meters(){
  const b=r.battle;
- const sign=[r.hp,b.n,b.arts?.seq?.join(""),b.charge,b.shield,b.guard.toFixed(1),b.target,...b.foes.map(f=>f.hp+'-'+f.left.toFixed(1))].join('|');
+ const sign=[r.hp,b.n,b.arts?.triggers,FogSpells.status(b),b.charge,b.shield,b.guard.toFixed(1),b.target,...b.foes.map(f=>f.hp+'-'+f.left.toFixed(1))].join('|');
  if(meterKey===sign)return;meterKey=sign;
  $('costline').textContent=b.stats.rain&&!b.rainUsed?(b.counts?'遮雨布 · 还可减伤 '+(2-b.counts.rain)+' 次，每次 '+b.stats.rain:'遮雨布 · 首次答错'+rainText(b.stats.rain)):'答错扣最大生命 '+levels[r.level-1].wrongPercent+'%　·　护盾不抵挡';
+ const status=FogSpells.status(b);
+ if(status){
+   $('costline').title=$('costline').textContent;
+   $('costline').textContent=status;
+   $('costline').classList.add('spellStatus')
+ }else{
+   $('costline').classList.remove('spellStatus');$('costline').title=''
+ }
  $('vitals').innerHTML=`<div class="meter"><div class="vrow"><span>${jobs[r.job||'scout'].title}${b.inkReady?' · 落笔 +5':r.job==='scribe'&&!b.inkUsed?' · '+(b.inkChain||0)+'/3':''}</span><em>${fmt(r.hp)} / ${r.maxHp}</em></div>${bar(r.hp/r.maxHp*100)}<div class="vrow guard">${b.guard>0?'护盾 '+b.shield+' · '+b.guard.toFixed(1)+'s':b.gift!==null&&b.gift!==2?names[b.gift]+' · '+G.giftDesc[b.gift]:'难度 '+r.level+(b.elite?'　·　'+G.mutations[b.mutation].short+'异变':'')+(b.boost||b.mirrorReady||b.coreReady?'　·　轻击强化':b.stats.core?'　·　炉芯 '+b.heat+'/4':'')}</div></div>`;
  b.foes.forEach((f,i)=>{
    const meter=$('foe'+i),m=f.intent;
@@ -4761,7 +5472,7 @@ function meters(){
   const p=G.skillPreview(r),split=n=>n?' + '+n+' 分击':'',life=n=>n?' · 耗 '+n+' 生命':'';
   const attackText=isTide?(b.foes.filter(f=>f.hp>0).length>1?'全体 '+p.overload:p.overload+' 伤害'):b.charge<costs[2]?'至少 '+costs[2]+' 点':p.overload+' 伤害'+split(p.sideOverload)+life(p.lifeOverload);
   const jamLabel=equipped.jamCap?'最多破甲 '+equipped.jamCap:'破甲';
-  const skillInfo=[p.light+' 伤害'+split(p.sideLight)+life(p.lifeLight),b.guard>0?'剩 '+b.guard.toFixed(1)+'s':p.shield+' 盾 · '+fmt(p.seconds)+'s',b.lastSkill===2?'不可连用':attackText,b.healed?'已使用':p.healWait?'再答对 '+p.healWait+' 题':'恢复 '+p.heal,b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn?'本招不可截频':'读条 +'+fmt(p.jam)+'s · '+jamLabel+(p.jamExtra||p.jamDamage?' +'+((p.jamExtra||0)+(p.jamDamage||0))+' 伤':'')];
+  const skillInfo=[p.light+' 伤害'+split(p.sideLight)+life(p.lifeLight),b.guard>0?'剩 '+b.guard.toFixed(1)+'s':p.shield+' 盾 · '+fmt(p.seconds)+'s',attackText,b.healed?'已使用':p.healWait?'再答对 '+p.healWait+' 题':'恢复 '+p.heal,b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn?'本招不可截频':'读条 +'+fmt(p.jam)+'s · '+jamLabel+(p.jamExtra||p.jamDamage?' +'+((p.jamExtra||0)+(p.jamDamage||0))+' 伤':'')];
   for(const i of [0,2]){
     const plan=i===2?p.attackPlan?.burst:p.attackPlan?.light;
     const strip=(i===2?p.stripOverload??p.strip:p.strip)+(plan?.strip||0);
@@ -4784,26 +5495,44 @@ function meters(){
      $('sk-'+i).textContent='F'+(i+1)+' · '+(FogArts.slotReady(r,i)?'K 装配':'L 研习');
      return
    }
+   const spell=equipped.spells?.[i];
+   if(spell){
+     const left=FogSpells.remaining(b,spell),plan=p.spellPlans[i];
+     const type=plan?.counterType==='light'?'轻型':plan?.counterType==='heavy'?'重型':'不取样';
+     const effect=plan?.brief||spell.brief;
+     card.classList.remove('artOn','artBank');card.classList.add('spellCast');
+     card.title='F'+(i+1)+' · '+spell.name+' · '+type+' · '+effect+(plan?.duration?' · 法盾 '+plan.duration+' 秒':'')+'　基础效果　'+spell.desc;
+     card.setAttribute('aria-label',card.title);
+     card.disabled=!!blocked[i]||b.charge<spell.mana||!!b.over;
+     $('skillName'+i).textContent=spell.name;
+     card.querySelector('sup').textContent='◆'+spell.mana+(left==null?'':' · 余'+left);
+     $('sk-'+i).textContent='F'+(i+1)+' · '+(blocked[i]||effect);
+     return
+   }
    $('skillName'+i).textContent=equipped.names[i];artMeter(b,i,p,equipped);
    $('s'+i).querySelector('sup').textContent='◆'+(i===2&&attack===G.attacks.overload?equipped.overloadUse??(b.charge<costs[2]?costs[2]+'+':b.charge):costs[i]);
    $('sk-'+i).textContent='F'+(i+1)+' · '+(blocked?.[i]||txt);
-    $('s'+i).disabled=!!blocked?.[i]||b.charge<costs[i]||(i===1&&b.guard>0)||(i===2&&b.lastSkill===2)||(i===3&&(b.healed||p.healWait||r.hp===r.maxHp))||(i===4&&b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn)||!!b.over;
+    $('s'+i).disabled=!!blocked?.[i]||b.charge<costs[i]||(i===1&&b.guard>0)||(i===3&&(b.healed||p.healWait||r.hp===r.maxHp))||(i===4&&b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn)||!!b.over;
  });
  if(tutorial.active)drillFight.render()
 }
-function renderQuestion(){
+function renderQuestion(speak=true){
  const b=r.battle;if(b.over)return;
  const q=b.q,w=G.rows.get(q.id);
  const label=quizLabel(w,q.mode);
  const meta=`<div class="qmeta"><b>${label}　·　${gradeName(w.band)}</b><span>${b.n<25?'首轮':'循环 '+Math.floor(b.n/25)}　·　${pad(b.n%25+1)} / 25</span></div>`;
  if(q.mode!=='C'){
-   $('question').innerHTML=meta+`<div class="stem${q.stem.length>10?' longStem':''}">${q.stem}<small>${showPos(w)}</small></div><div class="opts">${q.options.map((s,i)=>btn(`<kbd>${i+1}</kbd> ${s}`,'pick:'+i,s.length>9?'opt longOption':'opt')).join('')}</div>`;
+   $('question').innerHTML=meta+`<div class="stem${q.stem.length>10?' longStem':''}">${q.stem}<small>${showPos(w)}</small>${q.mode==='A'?quickVoice(w):''}</div><div class="opts">${q.options.map((s,i)=>btn(`<kbd>${i+1}</kbd> ${s}`,'pick:'+i,s.length>9?'opt longOption':'opt')).join('')}</div>`;
  }else{
    const fr=isFrench(w),keyboard=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
    if(fr)keyboard.unshift('éèêàâçîïôùûœ');
    $('question').innerHTML=meta+`<div class="spellrow"><strong>${w.zh} · ${showPos(w)}</strong><label id="typed"></label><small>${spellLengths(w)}${fr?' · 不加冠词':''}</small></div><div class="cloze">${w.cloze||(fr?'请写词头，保留重音。':'按首字母和长度提示，输入完整单词。')}</div>
    <div class="keys${fr?' frKeys':''}">${keyboard.map((row,i)=>'<div>'+[...row].map(s=>btn(s,'type:'+s,'key')).join('')+(i===keyboard.length-1?btn('⌫','type:Backspace','key wide','aria-label="退格"')+btn('提交','type:Enter','key wide enter'):'')+'</div>').join('')}</div>`;
    drawInput()
+ }
+ if(speak){
+   FogVoice.stop();
+   if(q.mode==='A'&&!scenePlay&&!(tutorial.active&&!drillFight.canAnswer()))speakWord(w)
  }
 }
 function drawInput(){
@@ -4833,14 +5562,38 @@ function submit(value){
  sound(ans.ok?'good':'bad');
  const text=(r.hp>hpBefore?'回复 '+fmt(r.hp-hpBefore)+' · ':'')+(ans.ok?(ans.overflow?'充能已满':'充能 +1'):tutorial.active?'练习不扣血':!ans.loss?'遮雨布 · 免伤':(ans.prevented?'遮雨布减伤 · ':'')+'−'+fmt(ans.loss)+' 生命')+(ans.delay?' · 敌招延后 '+fmt(ans.delay)+'s':'')+(ans.echo?' · 回响：敌招提前 1.5s':'');
  message('feedback',`<span class="${ans.ok?'accent':'red'}">${text}</span>　${showTerm(w)} · ${w.zh}`, !ans.ok,ans.ok?1050:2600);
- renderQuestion();meters();afterAction()
+ const nextA=!b.over&&b.q?.mode==='A'&&!(tutorial.active&&!drillFight.canAnswer());
+ renderQuestion(nextA);
+ if(!nextA){
+   if(!b.over&&(ans.mode!=='A'||!ans.ok))speakWord(w);
+   else FogVoice.stop()
+ }
+ meters();afterAction()
 }
 function use(k){
  if(tutorial.active&&!drillFight.canCast(k))return;
- const b=r.battle,castKit=G.loadout(r),move=G.skill(r,k);
-  if(!move){if(equipped.blocked?.[k]){toast(equipped.blocked[k]);return}toast(k===2&&b.lastSkill===2?'先使用一次其他技能':k===4&&b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn?'这一招已经截频过':b.charge<equipped.costs[k]?'充能不足':'现在无法使用');return}
+ const b=r.battle,castKit=G.loadout(r),spell=castKit.spells?.[k];
+ const actors=spell?b.foes.map(({hp,kind})=>({hp,kind})):null;
+ const move=G.skill(r,k);
+ if(!move){
+   toast(castKit.blocked?.[k]||(b.charge<castKit.costs[k]?'充能不足':!spell&&k===4&&b.foes[b.target]?.jamTurn===b.foes[b.target]?.turn?'这一招已经截频过':'现在无法使用'));
+   return
+ }
  const {amount,target}=move;meterKey='';
  if(tutorial.active)drillFight.cast(k,move);
+ if(move.spell){
+   if(!practice&&r.station){
+     const aid=move.actionId??(k+3);
+     FogStation.cast(profile,r,aid,move,spell.name);
+     FogServices.cast(r,aid,move)
+   }
+   const heal=spell.fx.heal||spell.fx.regen;
+   arena.hit(spell.fx.all||spell.fx.splash?'tide':move.attack?'skill':heal?'heal':'shield',target,move);
+   FogSpellFX.play(spell,target,b.foes.length,actors,b.enemy);
+   sound(move.attack?'skill':heal?'good':'shield');
+   message('float',spell.name+'　'+move.note,false,1200);
+   meters();afterAction();return
+ }
  if(!practice&&r.station){FogStation.cast(profile,r,k,move,castKit.names[k]);FogServices.cast(r,k,move)}
  arena.hit(['attack','shield',castKit.attack===G.attacks.tide?'tide':'skill','heal','jam'][k],target,move);
  sound(['hit','shield','skill','good','shield'][k]);
@@ -4862,13 +5615,26 @@ function stepClock(){
  const now=performance.now(),dt=Math.max(0,(now-last)/1000);last=now;
  const changes=G.tick(r,tutorial.active?drillFight.delta(dt):dt);
  if(changes.length){
-   if(!practice&&r.station){FogStation.tick(profile,r,changes);FogServices.tick(r,changes)}
+   const attacks=changes.filter(e=>!e.spellTick);
+   if(attacks.length&&!practice&&r.station){FogStation.tick(profile,r,attacks);FogServices.tick(r,attacks)}
    for(const e of changes){
+     if(e.spellTick){
+       arena.hit(e.kind==='regen'?'heal':e.kind,e.i,e);
+       continue
+     }
      arena.hit('enemy',e.i,e);
      const info=e.move.effect?({heal:'恢复生命',armor:'获得护盾',siphon:'吸取充能',special:''})[e.move.effect]:(e.blocked?'格挡 '+e.blocked+'　':'')+(e.loss?'−'+fmt(e.loss)+' 生命':'');
       message('float',e.move.name+'　'+info+(e.note?' · '+e.note:'')+(e.prevented?' · 减伤 '+fmt(e.prevented):'')+(e.refunded?'回声盾返还 1 充能':''),e.loss>0,1350)
    }
-   sound(changes.some(x=>x.loss)?'hurt':'shield');afterAction()
+   const ticks=changes.filter(e=>e.spellTick);
+   if(ticks.length){
+     const text=ticks.map(e=>e.note).join('　');
+     if(!attacks.length)message('float',text,false,950);
+     else message('toast',text,false,1000)
+   }
+   if(attacks.length)sound(attacks.some(x=>x.loss)?'hurt':'shield');
+   else if(ticks.length)sound(ticks.some(e=>e.kind!=='regen')?'hit':'good');
+   afterAction()
  }
  if(now-savedAt>600)save();
  meters()
@@ -4880,7 +5646,7 @@ function result(){
  const ids=Object.keys(b.errors);
  const summary=`<div class="statrow"><div><small>正确</small><b>${b.ok} / ${b.n}</b></div><div><small>用时</small><b>${b.elapsed.toFixed(1)}s</b></div><div><small>${practice?'剩余生命':r.done?'本局晶砂':'获得金币'}</small><b>${practice?fmt(r.hp):r.done?seaReward(r):'+'+b.loot}</b></div></div>`;
 
- dialog('result',win?'VICTORY':'END OF RUN',title,summary+(b.arts?'<p class="accent">地方招式条件达成 '+(b.arts.triggers||0)+' 次</p>':'')+joinNote()+collection.rewards(b)+lessonPrize(b)+
+ dialog('result',win?'VICTORY':'END OF RUN',title,summary+(b.arts?'<p class="accent">招式与法术施放 '+(b.arts.triggers||0)+' 次</p>':'')+joinNote()+collection.rewards(b)+lessonPrize(b)+
  (win&&!practice&&r.pos===12&&r.ascent?.notice?'<div class="note accent">'+r.ascent.notice+'</div>':'')+
  (b.stationNote?'<p class="stored">'+b.stationNote+'</p>':'')+
  (win&&b.punchGold?'<p class="stored">打孔钱在战斗中另给了 '+b.punchGold+' 金。</p>':'')+
@@ -4905,15 +5671,17 @@ function reviewPage(){
  if(!q){reviewIndex++;reviewPage();return}
  const spell=q.mode==='C',title=spell?'写出「'+w.zh+'」的'+languageName(w):(q.mode==='A'?'选择中文释义':'选择'+languageName(w)+'词条');
  const controls=spell?'<p>'+spellingHint(w)+'</p><div class="note"><form class="form" id="reviewForm"><input aria-label="拼写单词" id="reviewInput" autocomplete="off" autocapitalize="off" spellcheck="false" required maxlength="48"><button class="action primary" type="submit">核对</button></form>'+(isFrench(w)?FogFrench.keys():'')+'</div>':
-   '<h3 class="mechWord">'+q.stem+'<small>'+showPos(w)+'</small></h3><div class="mechOpts">'+q.options.map((s,i)=>'<button type="button" id="reviewChoice'+i+'" class="action">'+s+'</button>').join('')+'</div>';
+   '<h3 class="mechWord">'+q.stem+'<small>'+showPos(w)+'</small>'+(q.mode==='A'?quickVoice(w):'')+'</h3><div class="mechOpts">'+q.options.map((s,i)=>'<button type="button" id="reviewChoice'+i+'" class="action">'+s+'</button>').join('')+'</div>';
  dialog('review','REVIEW  /  '+(reviewIndex+1)+' OF '+reviewSet.length,title,
     controls+'<p>'+gradeName(w.band)+'　·　不计时　·　不扣血</p>',reviewBack);
+ if(q.mode==='A')speakWord(w);
  function check(ok){
    study.record(w.id,ok,q.mode);if(ok){reviewScore++;profile.journal[w.id].reviewed=true}save()
    sound(ok?'good':'bad');reviewIndex++;
    dialog('reviewResult','REVIEW',ok?'回答正确':'再记一次',
      '<div class="note"><b class="gold">'+showTerm(w)+'</b>　'+w.zh+FogVoice.buttons(w)+(w.example?'<p>'+showExample(w)+'</p>':'')+'</div><div class="actions">'+
-     main(reviewIndex===reviewSet.length?'查看结果':'下一个','nextReview')+'</div>',reviewBack)
+     main(reviewIndex===reviewSet.length?'查看结果':'下一个','nextReview')+'</div>',reviewBack);
+   if(q.mode!=='A'||!ok)speakWord(w)
  }
  if(spell){
    if(isFrench(w))FogFrench.bind($('reviewInput'),$('panel'));
@@ -4949,6 +5717,9 @@ function dispatch(spec){
  case 'toggleArt':
    if(modalKey!=='artSettings'||!['weather','cycle','reduced'].includes(v))break;
    options[v]=!options[v];mixer();music();save();artSettings();break;
+ case 'autoVoice':
+   if(modalKey!=='artSettings'||!['en','fr'].includes(v))break;
+   study.setAuto(v,z);if(z==='off')FogVoice.stop();save();artSettings();break;
  case 'help':help();break;
  case 'new':level=1;setup(false);break;
   case 'trial':level=1;trialSeed=seed();setup(true);break;
@@ -5079,6 +5850,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 function suspend(){
+ FogVoice.stop();
  if(saveFrozen)return;
  if(scenePlay)endFilm();
  editor?.cancel();

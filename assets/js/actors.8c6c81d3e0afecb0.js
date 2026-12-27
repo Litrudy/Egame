@@ -1,6 +1,7 @@
 // 署名：Codex（OpenAI）｜2026-12-25｜按需读取项目精细、轻量两档 GLB，驱动角色与群系怪物，复用战斗画布与降级头像。
 // 署名：Codex（OpenAI）｜2026-12-25｜沿用勘探员 01 的 GLB 原始作者、模型日期与分件元数据。
 // 署名：Codex（OpenAI）｜2026-12-25｜独立战斗层在动画混合后为八名队员和怪物叠加动作，不改变探索或图鉴姿势。
+// 署名：Codex（OpenAI）｜2026-12-26｜保护深海首领共享部件，退场时取消占位加载并回收贴图，限制双档 GLB 解码缓存。
 (function(root){
 'use strict';
 const T=root.THREE,models=root.FogModels,cache=new Map(),thumbs={};
@@ -44,6 +45,31 @@ function portrait(c,id,x,y,w){
 // 本项目的 GLB 为单缓冲、带索引的顶点色分件模型。姿势与动作时间独立，几何可跨模型实例共享。
 // 署名：Codex（OpenAI）｜2026-12-25｜按需解压八地怪物，在探索、图鉴和试炼之间共享几何与动作。
 const pending=new Map();
+// 两档共 160 份，解压约 56 MiB。按物种和精度共用 12 个 LRU 位置，最重组合不足 10 MiB。
+const CACHE_LIMIT=12;
+function cached(key){
+ const asset=cache.get(key);
+ if(asset){cache.delete(key);cache.set(key,asset)}
+ return asset
+}
+function freeAsset(asset){
+ for(const geometry of asset.meshes)geometry.dispose();
+ asset.mat.dispose()
+}
+function remember(asset){
+ if(cache.size>=CACHE_LIMIT){
+  // 优先移除闲置模型。全在用时只移出索引，等最后一个实例退场再释放。
+  let oldest;
+  for(const entry of cache.values()){
+   oldest??=entry;
+   if(!entry.users&&!pending.has(entry.key)){oldest=entry;break}
+  }
+  cache.delete(oldest.key);
+  if(!oldest.users&&!pending.has(oldest.key))freeAsset(oldest)
+ }
+ cache.set(asset.key,asset);
+ return asset
+}
 // 署名：Codex（OpenAI）｜2026-12-25｜网页版按人物与精度加载压缩 GLB。两版共用解压器、并发请求及已解码的几何缓存。
 async function loadModel(id,high){
  if(!root.FogPages)return unpack(id,high);
@@ -57,8 +83,8 @@ function unpack(id,high){
  return bytes
 }
 async function preload(id,high){
- const key=id+(high?'+':'-');
- if(cache.has(key))return cache.get(key);
+ const key=id+(high?'+':'-'),hit=cached(key);
+ if(hit)return hit;
  if(pending.has(key))return pending.get(key);
  const task=(async()=>{
   const bytes=await loadModel(id,high);
@@ -69,10 +95,10 @@ async function preload(id,high){
  pending.set(key,task);
  try{return await task}finally{pending.delete(key)}
 }
-function decode(id,high,raw){
- const key=id+(high?'+':'-');
- if(cache.has(key))return cache.get(key);
- const bytes=raw||unpack(id,high);
+function decode(id,high,bytes){
+ // 离线队员可同步装配，预载等待期间可能已经有了同一份网格。
+ const key=id+(high?'+':'-'),hit=cached(key);
+ if(hit)return hit;
  const dv=new DataView(bytes.buffer),len=dv.getUint32(12,true),base=28+len;
  const doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+len)));
  function array(i){
@@ -95,7 +121,7 @@ function decode(id,high,raw){
   });
   return new T.AnimationClip(anim.name,-1,tracks)
  });
- const asset={doc,mat,meshes,clips};cache.set(key,asset);return asset
+ return remember({key,users:0,doc,mat,meshes,clips})
 }
 // 署名：Codex（OpenAI）｜2026-12-25｜三位深海守闸者的程序化立体模型，战场和探索共用网格、材质与关节动作。
 let parts;
@@ -116,7 +142,7 @@ function guardian(id,height,width){
    const material=light?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color,flatShading:true});
    geo.paint.set(tag,material)
   }
-  const o=new T.Mesh(geo[key],geo.paint.get(tag));p.add(o);
+  const o=new T.Mesh(geo[key],geo.paint.get(tag));o.userData.prefab=true;p.add(o);
   o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,0,rz);return o
  }
  const hull=group(body,0,0,0,'GroundLift');
@@ -274,31 +300,102 @@ function guardian(id,height,width){
  }
  return {id,body,nodes,actions:{},step}
 }
+// Three 的 removed 不冒泡。探索移除的是 foe 或 hero，战斗和图鉴直接移除 body。
+function watchRemoval(body,dispose){
+ const chain=[];
+ let top=body;
+ function attach(){
+  top.removeEventListener('added',attach);
+  while(!top.isScene){
+   if(!top.parent){top.addEventListener('added',attach);break}
+   chain.push(top);top.addEventListener('removed',dispose);top=top.parent
+  }
+ }
+ attach();
+ return ()=>{
+  top.removeEventListener('added',attach);
+  for(const node of chain)node.removeEventListener('removed',dispose);
+  chain.length=0;top=null
+ }
+}
 function actor(id,high,height,width=Infinity){
  if(deepModel(id))return guardian(id,height,width);
- if(!cache.has(id+(high?'+':'-'))&&(root.FogPages||models[id][high?1:0].startsWith('H4sI'))){
-  const body=new T.Group(),proxy={id,body,step(){},actions:{},nodes:[],loading:true};
-  body.name=id;
-  let badge;
-  if(!high||root.FogPages){
-   const map=root.FogPages?new T.CanvasTexture(thumb(id)):new T.TextureLoader().load(root.FogPortraits[id]);
-   map.colorSpace=T.SRGBColorSpace;
-   badge=new T.Sprite(new T.SpriteMaterial({map,transparent:true}));
-   badge.scale.set(height,height,1);badge.position.y=height/2;body.add(badge);
-   if(root.FogPages&&map.image!==thumbs[id])proxy.step=()=>{
-    if(!thumbs[id].naturalWidth)return;
-    const portrait=new T.Texture(thumbs[id]);portrait.colorSpace=T.SRGBColorSpace;portrait.needsUpdate=true;
-    badge.material.map=portrait;map.dispose();proxy.step=()=>{}
-   }
-  }
-  proxy.ready=preload(id,high).then(()=>{
-   const live=actor(id,high,height,width);
-   if(badge){body.remove(badge);badge.material.map.dispose();badge.material.dispose()}
-   body.add(live.body);Object.assign(proxy,live,{body,loading:false})
-  }).catch(err=>console.warn('使用怪物肖像',id,err));
-  return proxy
+ const body=new T.Group(),unit={id,body,step(){},actions:{},nodes:[],dispose};
+ body.name=id;
+ let badge,asset,model;
+ const unwatch=watchRemoval(body,dispose);
+ function showBadge(map){
+  map.colorSpace=T.SRGBColorSpace;
+  badge=new T.Sprite(new T.SpriteMaterial({map,transparent:true}));
+  badge.material.addEventListener('dispose',retireBadge);
+  badge.addEventListener('removed',dispose);
+  badge.scale.set(height,height,1);badge.position.y=height/2;body.add(badge)
  }
- const {doc,mat,meshes,clips}=decode(id,high);
+ function dropBadge(retiring=false){
+  if(!badge)return;
+  const sprite=badge,material=sprite.material;
+  badge=null;
+  sprite.removeEventListener('removed',dispose);
+  material.removeEventListener('dispose',retireBadge);
+  material.map?.dispose();material.map=null;
+  // world.retire 正在遍历子树和销毁材质，不能在遍历中改 children 或重复销毁。
+  if(retiring){
+   sprite.visible=false;
+   Promise.resolve().then(()=>sprite.removeFromParent())
+  }else{
+   sprite.removeFromParent();material.dispose()
+  }
+ }
+ function retireBadge(){dropBadge(true);dispose()}
+ function dispose(){
+  if(unit.aborted)return;
+  unit.aborted=true;unit.loading=false;unit.step=()=>{};
+  unwatch();dropBadge();
+  if(!asset)return;
+  model.removeFromParent();
+  unit.nodes=[];unit.actions={};unit.parts?.clear();unit.stagePose?.clear();
+  if(--asset.users===0&&cache.get(asset.key)!==asset)freeAsset(asset);
+  asset=model=null
+ }
+ function mount(data){
+  if(unit.aborted)return;
+  dropBadge();
+  if(unit.aborted)return;
+  const live=instantiate(data,height,width);
+  asset=data;asset.users++;model=live.model;
+  Object.assign(unit,{step:live.step,actions:live.actions,nodes:live.nodes,loading:false});
+  body.add(model)
+ }
+ const hit=cached(id+(high?'+':'-'));
+ if(hit||(!root.FogPages&&!models[id][high?1:0].startsWith('H4sI'))){
+  mount(hit||decode(id,high,unpack(id,high)));
+  return unit
+ }
+ unit.loading=true;
+ if(!high||root.FogPages){
+  const map=root.FogPages?new T.CanvasTexture(thumb(id)):new T.TextureLoader().load(root.FogPortraits[id]);
+  showBadge(map);
+  if(root.FogPages&&map.image!==thumbs[id])unit.step=()=>{
+   if(badge?.material.map!==map||!thumbs[id].naturalWidth)return;
+   const portrait=new T.Texture(thumbs[id]);portrait.colorSpace=T.SRGBColorSpace;portrait.needsUpdate=true;
+   badge.material.map=portrait;map.dispose();unit.step=()=>{}
+  }
+ }
+ // 只取消本实例。其他场景可能正等同一份下载，直接装配它返回的资源。
+ unit.ready=preload(id,high).then(mount).catch(err=>{
+  if(unit.aborted)return;
+  unit.failed=true;unit.loading=false;dropBadge();
+  // 战斗由 paint 绘制肖像。只有仍在探索或基地出场时才需要静态替身，随实例一并释放。
+  unit.step=()=>{
+   if(unit.aborted||!body.parent||badge)return;
+   showBadge(new T.CanvasTexture(thumb(id)||miniature(id)));
+   unit.step=()=>{}
+  };
+  console.warn('模型加载失败，使用肖像',id,err)
+ });
+ return unit
+}
+function instantiate({doc,mat,meshes,clips},height,width){
  const nodes=doc.nodes.map((n,i)=>{
   const o=n.mesh==null?new T.Group():new T.Mesh(meshes[n.mesh],mat);
   o.name='part'+i;Object.assign(o.userData,n.extras,{prefab:true,label:n.name});
@@ -307,7 +404,7 @@ function actor(id,high,height,width=Infinity){
   if(n.scale)o.scale.fromArray(n.scale);return o
  });
  doc.nodes.forEach((n,i)=>n.children?.forEach(j=>nodes[i].add(nodes[j])));
- const body=new T.Group(),model=new T.Group();body.name=id;body.add(model);
+ const model=new T.Group();
  doc.scenes[doc.scene].nodes.forEach(i=>model.add(nodes[i]));
  const mixer=new T.AnimationMixer(model),actions={};
  for(const clip of clips)actions[clip.name]=mixer.clipAction(clip).play().setEffectiveWeight(clip.name==='Idle'?1:0);
@@ -321,7 +418,7 @@ function actor(id,high,height,width=Infinity){
   run.setEffectiveWeight(move*(1-skill));special.setEffectiveWeight(skill);
   mixer.update(dt)
  }
- return {id,body,step,actions,nodes}
+ return {model,step,actions,nodes}
 }
 function lights(scene){
  const sun=new T.DirectionalLight(0xffefd9,2.15),rim=new T.DirectionalLight(0xb2e5ff,1.28);
@@ -433,7 +530,7 @@ function stage(){
   if(!refresh&&t-last<1/28)return;
   const dt=Math.min(.08,t-last);last=t;
   slots.forEach((o,i)=>{
-   if(!o)return;
+   if(!o||o.failed||o.aborted)return;
    if(o.posed){
     for(const [part,pose] of o.stagePose){
      part.quaternion.copy(pose.q);part.position.y=pose.y
@@ -449,7 +546,7 @@ function stage(){
   gl.render(scene,camera);ctx.clearRect(0,0,out.width,out.height);ctx.drawImage(gl.domElement,0,0)
  }
  function paint(c,id,i){
-  if(!slots[i]||slots[i].loading||slots[i].id!==id)return false;
+  if(!slots[i]||slots[i].loading||slots[i].failed||slots[i].aborted||slots[i].id!==id)return false;
   c.drawImage(out,i*288,0,288,384,-145,-331,290,386);return true
  }
  return {update,paint}

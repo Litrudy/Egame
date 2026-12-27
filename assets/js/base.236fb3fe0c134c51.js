@@ -1,5 +1,6 @@
 // 署名：Codex（OpenAI）｜2026-12-25｜零号哨站。可步行的手绘场地、实时勘探员、门光与火星、键鼠及触屏交互。
 // 署名：Codex（OpenAI）｜2026-12-25｜篝火换人后即时切换哨站角色与动作。
+// 署名：Codex（OpenAI）｜2026-12-26｜哨站、图鉴、八地巡览共用透明 WebGL 画布，按窗口尺寸绘制光点。
 window.createOutpost=function({icon,visit,keys,enabled,job}){
   const $=id=>document.getElementById(id),land=$('grounds'),frame=$('scoutFrame'),canvas=$('scout');
   const backdrop=$('outpost').cloneNode(false);
@@ -81,12 +82,20 @@ window.createOutpost=function({icon,visit,keys,enabled,job}){
     const {x,y,site}=locate(e);
     if(site)go(site.id);else move(constrain(x,y))
   });
-  // 独立透明画布只渲染角色附近的画幅，避免全屏 WebGL 重绘。
+  // 三个视图互斥。弹窗借走画布期间，底图上的角色由兼容画布保留。
+  let gl,watch,preview=null,unit,parked=false;
   function model(){
-    const T=window.THREE,gl=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
+    const T=window.THREE;
+    const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'});
+    if(!context)return null;
+    gl=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true,powerPreference:'low-power'});
+    watch=FogClimate.watchGL(gl,canvas,lost=>{
+      canvas.hidden=lost;
+      if(preview)preview.onChange(lost);
+      else if(!parked)draw(0)
+    });
     gl.setSize(300,300,false);gl.setClearColor(0,0);
     const scene=new T.Scene(),camera=new T.OrthographicCamera(-2,2,2,-2,.1,46);
-    let unit;
     const sun=new T.DirectionalLight(0xffebce,2.25),rim=new T.DirectionalLight(0x8bdfff,1.45);
     sun.position.set(-4,7,3);rim.position.set(2,4,-5);
     scene.add(sun,rim,new T.HemisphereLight(0xfff6ee,0x9f84b5,1.5));
@@ -96,15 +105,20 @@ window.createOutpost=function({icon,visit,keys,enabled,job}){
       weight+=(Number(moving)-weight)*Math.min(1,dt*16);
       const id=job();
       if(unit?.id!==id){
-        if(unit)scene.remove(unit.body);
+        releaseUnit();
         unit=FogActors.actor(id,true,2.53);scene.add(unit.body);canvas.dataset.actor=id
       }
       unit.step(dt*(1+weight*.3),weight);unit.body.rotation.y=angle;
       gl.render(scene,camera)
     }
   }
+  function releaseUnit(){
+    if(!unit)return;
+    unit.dispose?.();unit.body.removeFromParent();unit=null
+  }
+  const alt=document.createElement('canvas');
+  alt.hidden=true;alt.setAttribute('aria-hidden','true');frame.append(alt);
   function simple(){
-    const alt=document.createElement('canvas');alt.id='scout';canvas.replaceWith(alt);
     alt.width=alt.height=300;
     const c=alt.getContext('2d');
     function oval(x,y,w,h,col){
@@ -125,17 +139,72 @@ window.createOutpost=function({icon,visit,keys,enabled,job}){
       c.restore()
     }
   }
-  let draw;
-  try{
-    draw=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})?model():simple()
-  }catch(e){console.warn('哨站使用兼容角色',e);draw=simple()}
-  const fx=$('motes'),c=fx.getContext('2d');fx.width=1600;fx.height=900;
+  const standIn=simple();
+  let render;
+  try{render=model()}catch(e){console.warn('哨站使用兼容角色',e)}
+  function draw(dt){
+    if(preview)return;
+    if(parked){
+      parked=false;
+      if(render){gl.setPixelRatio(1);gl.setSize(300,300,false);gl.setClearColor(0,0)}
+    }
+    const fallback=!render||watch.lost;
+    if(canvas.hidden!==fallback)canvas.hidden=fallback;
+    if(alt.hidden===fallback)alt.hidden=!fallback;
+    if(fallback)standIn();else render(dt)
+  }
+  // 离开哨站时保留可复用的上下文，不保留上一个角色、绘制队列或大尺寸缓冲。
+  function park(){
+    parked=true;releaseUnit();
+    fx.width=fx.height=1;resizeMotes=true;
+    if(!preview&&render){
+      gl.renderLists.dispose();
+      if(!watch.lost)gl.setSize(1,1,false)
+    }
+  }
+  function borrow(slot,onChange){
+    if(!render)return null;
+    preview?.dispose();
+    if(!parked){alt.hidden=false;standIn()}
+    const label=canvas.getAttribute('aria-label'),lease=preview={
+      gl,canvas,onChange,get lost(){return watch.lost},
+      dispose(){
+        if(preview!==lease)return;
+        preview=null;
+        canvas.onpointerdown=canvas.onpointermove=canvas.onlostpointercapture=null;
+        canvas.id='scout';canvas.removeAttribute('title');delete canvas.dataset.zone;
+        canvas.setAttribute('aria-label',label);frame.append(canvas);
+        gl.renderLists.dispose();
+        if(parked){if(!watch.lost)gl.setSize(1,1,false)}
+        else{parked=true;draw(0)}
+      }
+    };
+    canvas.id=slot.id;canvas.setAttribute('aria-label',slot.getAttribute('aria-label')||'三维预览');
+    slot.replaceWith(canvas);
+    canvas.hidden=watch.lost;
+    if(watch.lost)onChange(true);
+    return lease
+  }
+  const fx=$('motes'),c=fx.getContext('2d');
+  let resizeMotes=true;
+  function invalidateMotes(){resizeMotes=true}
+  if(typeof ResizeObserver!=='undefined')new ResizeObserver(invalidateMotes).observe(land);
+  window.addEventListener('resize',invalidateMotes);
+  function fitMotes(){
+    const w=land.clientWidth,h=land.clientHeight;
+    if(!w||!h)return;
+    resizeMotes=false;
+    const scale=Math.min(window.devicePixelRatio||1,1.5,1600/w,900/h);
+    fx.width=Math.max(1,Math.round(w*scale));fx.height=Math.max(1,Math.round(h*scale));
+    c.setTransform(fx.width/1600,0,0,fx.height/900,0,0)
+  }
   const tau=Math.PI*2;
   function halo(x,y,r,tint){
     const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,tint);g.addColorStop(1,'transparent');
     c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
   }
   function atmosphere(){
+    if(resizeMotes)fitMotes();
     const t=elapsed;c.clearRect(0,0,1600,900);
     c.globalCompositeOperation='lighter';
     halo(807,288,134+18*Math.sin(t*2),'#22edff46');halo(346,667,89+7*Math.cos(t*7),'#ff761078');
@@ -168,10 +237,11 @@ window.createOutpost=function({icon,visit,keys,enabled,job}){
     moving=dist(pos,old)>.001;
     if(moving)face=Math.atan2(pos.x-old.x,1.46*(pos.y-old.y));
     if(!path.length&&goal)arrive(goal);
+    if($('home').hidden)return;
     angle+=Math.atan2(Math.sin(face-angle),Math.cos(face-angle))*Math.min(1,dt*16);
     frame.style.left=pos.x/16+'%';frame.style.top=pos.y/9+'%';
     frame.style.setProperty('--unit',.90+(pos.y-345)/3600);
     feedback();atmosphere();draw(dt)
   }
-  return {go,interact,cancel,signs,tick:frameTick}
+  return {go,interact,cancel,signs,tick:frameTick,borrow,park}
 };

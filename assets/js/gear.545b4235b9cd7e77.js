@@ -1,3 +1,6 @@
+// 署名：Codex（OpenAI）｜2026-12-27｜扩展雨杉林、盐潮滩四件装备的触发，加入截频追击，取消藤环减疗，统一法术主攻、计次和油衣禁疗。
+// 署名：Codex（OpenAI）｜2026-12-26｜击杀延迟等装备效果不能推迟第二响。
+// 署名：Codex（OpenAI）｜2026-12-26｜法术主攻仅计算通用装备词条，按实际破甲与击杀消耗一次。
 // 署名：Codex（OpenAI）｜2026-12-25｜改价时暂停冲突装备，零费攻击不消耗返能机会，按实际清甲量计算附伤。
 // 署名：Codex（OpenAI）｜2026-12-25｜局内固定装备、来源、独立抽取和战前对比公式。仅供设计推演。
 // 署名：Codex（OpenAI）｜2026-12-25｜从军械簿试算接入 15 件装备、四个穿戴位和按地图实体结算的局内掉落。
@@ -10,13 +13,13 @@
   const list=[
     ['sprout','芽节短杖','weapon','moss','对每名敌人的首次轻击伤害 +3。切回原目标不会重置。'],
     ['vine','藤编衣','armor','moss','基础盾的护盾值 +2。'],
-    ['herb','止血苔包','accessory','moss','急救额外恢复 6 生命，仍限每战一次。'],
+    ['herb','止血苔包','accessory','moss','急救额外恢复 6 生命，仍限每战一次。治疗或再生法术整次额外恢复 3 生命。'],
     ['nut','木果扣','accessory','moss','每战第一次基础盾的护盾值 +4。'],
     ['maul','锚铁重杖','weapon','crab','轻击伤害 +1，每战第一次基础盾的护盾值 −2。'],
     ['shell','潮壳甲','armor','crab','基础盾的护盾值 +5，持续时间 −1.5 秒。'],
     ['claw','断钳指环','accessory','crab','轻击或过载命中前，先削去主目标最多 6 护甲。'],
     ['weight','压舱坠','accessory','crab','过载耗尽 5 点充能时，总伤害 +6。'],
-    ['lamp','引路灯杖','weapon','moth','轻击伤害 −1，过载总伤害 +5。'],
+    ['lamp','引路灯杖','weapon','moth','轻击伤害 −1，过载总伤害 +5。这 5 点也参与攻击法术的整次伤害缩放。'],
     ['veil','灯纱衣','armor','moth','基础盾持续时间 +1.2 秒。'],
     ['fork','长波耳坠','accessory','moth','截频将敌招延后 4 秒，每名敌人的每招仍限一次。'],
     ['prism','分光镜','accessory','moth','过载额外对另一名当前生命最高的敌人造成 6 伤害。'],
@@ -31,7 +34,7 @@
   const regional=[
     ["YS01","修枝刀","weapon",0,"雨杉林","常备","分散削血","主目标生命高于一半时，轻击 +2。","可先削弱多只，拖到下半血就没有加成。"],
     ["YS02","松鳞背心","armor",0,"雨杉林","常备","小招减伤","面板伤害不超过 12 的敌招，穿盾后减伤 3。每战 2 次。","适合多怪的小招，挡不住落锚。"],
-    ["YS03","刺果坠","accessory",0,"雨杉林","常备","抑制回复","敌人实际回血后，对它的下一次轻击 +4。每名敌人最多记 1 次，每战最多触发 2 次。","看见苔团晒太阳时可以先打另一只。"],
+    ["YS03","刺果坠","accessory",0,"雨杉林","常备","轻击追击","目标有护甲、本战实际回血过或被你截频过，轻击伤害 +4。每敌 1 次，每战最多 2 次。","对无甲敌人可先截频再轻击。法术延后不算截频。"],
     ["YS04","树脂护符","accessory",0,"雨杉林","常备","保留余盾","基础盾完整挡住一招且仍有余量时，剩余时间增加 1 秒。每盾 1 次，每战 2 次。","挡第一招就耗尽盾值时无效。"],
     ["YS05","啄木镐","weapon",0,"雨杉林","专精","连续轻击","连续三次主攻都以轻击打同一敌人，第三击 +6。结算后重计，每战 2 组。","可以穿插举盾，换人或过载会中断。"],
     ["YS06","回春树衣","armor",0,"雨杉林","专精","带盾急救","急救时若基础盾仍有效，额外回复 4 生命，当前盾延长 1 秒。每战 1 次。","先开盾再救治，需要预留充能。"],
@@ -39,16 +42,16 @@
     ["YS08","寄生种荚","accessory",0,"雨杉林","专精","接力","主攻击倒敌人且仍有敌人存活时，下一次基础盾 +5。不可叠层，每战 2 次。","先杀一只后稳住阵脚，单挑没机会。"],
     ["YS09","断根斧","weapon",0,"雨杉林","改装","压低血线","轻击按命中前的目标生命计算。高于一半时 −2，半血或以下时 +5。","用过载开路，低血量时再改用轻击。"],
     ["YS10","空心树甲","armor",0,"雨杉林","改装","低耗急救","急救耗能由 2 改为 1，基础回复由 18 改为 11，次数不变。","危急时少等一道题，长战少回 7。"],
-    ["YS11","倒刺藤环","accessory",0,"雨杉林","改装","反制治疗","每名敌人首次实际回血后，受到实回量加 3 的追加伤害，单次上限 9。自身急救 −3。","会受敌甲抵消。没有治疗招时只剩代价。"],
+    ["YS11","倒刺藤环","accessory",0,"雨杉林","改装","格挡反击","每战首次用普通盾挡伤时反击 5。每名敌人首次实际回血时，另受实回量加 3 的伤害，最多 9。","两种反击独立计次，伤害会被敌甲吸收。"],
     ["YS12","老杉木心","accessory",0,"雨杉林","改装","耐久作战","第一次基础盾 −3，从第三次起每次 +5。第二次无修正。","要举到第三次盾才开始回本。"],
     ["YC01","蚝壳凿","weapon",1,"盐潮滩","常备","带甲增伤","主目标出手前有护甲时，轻击 +5。先看甲，再结算削甲。","可以与断钳指环并用，先截频反会失去加成。"],
-    ["YC02","盐线潜衣","armor",1,"盐潮滩","常备","防吸能","本战第一次将被敌招实际吸走充能时，保住 1 点。空能时不消耗。","面对引路蛾可以多留一题的充能。"],
+    ["YC02","盐线潜衣","armor",1,"盐潮滩","常备","低能防护","充能不超过 1 点时，首次穿盾伤害减少 4。首次被吸能时保住 1 点充能。","两种保护每战各 1 次。完全挡下不消耗减伤，空能不消耗防吸能。"],
     ["YC03","潮位针","accessory",1,"盐潮滩","常备","低血急救","半血或以下时急救 +9，高于一半时 −3。按施放前生命判断。","比止血苔包更适合压到半血再救。"],
     ["YC04","浮标耳环","accessory",1,"盐潮滩","常备","保底盾量","持有恰好 1 点充能时施放基础盾，该盾 +3。每战 2 次。","刚够举盾时最划算，囤能时无效。"],
     ["YC05","回潮叉","weapon",1,"盐潮滩","专精","留一能","轻击扣费后恰好剩 1 点充能，本击 +4。每战 3 次。","在 1 点与 2 点间循环，始终留一次举盾。"],
     ["YC06","潮痕鳞衣","armor",1,"盐潮滩","专精","隔次举盾","每战第 2、第 4 次基础盾各 +6。","第一下没有额外盾值，短战容易用不上。"],
     ["YC07","螺纹腕索","accessory",1,"盐潮滩","专精","潮汐节拍","两次相邻的过载实耗不同，后一次 +5。每战 2 次。","先用 3 点，再攒到 4 或 5 点。"],
-    ["YC08","晒盐耳坠","accessory",1,"盐潮滩","专精","低储备","被敌招实际吸走充能后，下次主攻 +6。不可叠层，每战 2 次。","与盐线潜衣有取舍，保住充能时不触发。"],
+    ["YC08","晒盐耳坠","accessory",1,"盐潮滩","专精","低储备","空能时迎来伤害招，或被敌招实际吸走充能后，下次主攻 +6。不可叠层，每战 2 次。","用最后一点充能举盾，全挡也能触发。被潜衣保住的充能不算损失。"],
     ["YC09","沉潮大戟","weapon",1,"盐潮滩","改装","重击","轻击改耗 2 点充能，主目标伤害 +11。只记一次轻击。","一击打 19，其他轻击加成只能吃一份。"],
     ["YC10","海胆刺甲","armor",1,"盐潮滩","改装","破盾反刺","基础盾 −3。敌招将正值基础盾打到 0 时，对出招者反击 6。每战 2 次。","要让敌招真正打碎盾，自己也可能掉血。"],
     ["YC11","退浪沙漏","accessory",1,"盐潮滩","改装","空能防守","充能为 0 时受敌招穿盾伤害 −4，每战 2 次。本战第一次轻击 −2。","打空后有保护，留能就失去收益。"],
@@ -74,7 +77,7 @@
     ["DX07","油灯耳钉","accessory",3,"灯芯泽","专精","急救提速","急救前手上至少有 4 点充能，急救后返 1 点。每战 1 次。","残血时再等两题可能来不及。"],
     ["DX08","长明灯罩","accessory",3,"灯芯泽","专精","挡后补救","若首面基础盾自然到期且未挡到伤害，下一次基础盾 +5，持续时间 +0.5 秒。","能挽回早开的盾。第一面只要挡过伤害就失去机会。"],
     ["DX09","吞灯杖","weapon",3,"灯芯泽","改装","高血过载","自身生命高于一半，过载 +8。半血或以下时改为 −5。","先急救有时比立即过载更划算。"],
-    ["DX10","熄灯油衣","armor",3,"灯芯泽","改装","放弃治疗","本战不能使用急救。开战后前 3 次会扣血的敌招各减伤 6。","挡完全程时收益低，无法用急救带着好血量离场。"],
+    ["DX10","熄灯油衣","armor",3,"灯芯泽","改装","放弃治疗","本战禁用急救和带有治疗或再生的法术。开战后前 3 次会扣血的敌招各减伤 6。","兼有攻击和回复的法术也会禁用，纯法盾仍可使用。"],
     ["DX11","湿火柴盒","accessory",3,"灯芯泽","改装","一次救急","第一次急救实际回复不足 8 时，下一次主攻 +8。否则本战下一次主攻 −2。","提前治疗换来爆发，深度治疗则付出代价。"],
     ["DX12","萤火别针","accessory",3,"灯芯泽","改装","追光","主目标正在预告非伤害招时过载 +7，否则过载 −2。","能趁缩壳前抢杀，遇上纯攻击首领只剩负担。"],
     ["FC01","迎风刺","weapon",4,"风车原","常备","长读条","主目标当前读条剩余超过 6 秒时，轻击 +2。","截频能把目标重新推回窗口。"],
@@ -322,7 +325,7 @@
   const ready=(s,id,cap=1)=>(s[id]||0)<cap;
   const count=(s,id)=>s[id]=(s[id]||0)+1;
   function delay(e,sec){
-    if(e){e.left+=sec;e.intent.duration+=sec}
+    if(e&&e.intent.ring!==2){e.left+=sec;e.intent.duration+=sec}
   }
   function opening(r,b){
     const ambushed=!!r.ambushed;delete r.ambushed;
@@ -335,12 +338,39 @@
   function loadout(r,kit){
     const g=worn(r),b=r.battle;
     if(!active(g))return kit;
+    // 通常先组装装备再装入招式。已组装的栏位优先，否则读取本战锁定的招式。
+    const spellAt=k=>{
+      const art=root.FogArts?.byId?.[b?.arts?.ids?.[k]];
+      return kit.spells?.[k]??(art?.spell?art:null)
+    };
     if(g.weapon==='YC09'&&!kit.lightRepriced)kit.costs[0]=2;
     if(g.armor==='HJ10')kit.costs[1]=2;
-    if(g.armor==='YS10'&&!b?.stats?.medkit&&!b?.stats?.r072&&!b?.stats?.r078)kit.costs[3]=1;
-    if(g.armor==='DX10')kit.blocked[3]='油衣禁用急救';
-    if(g.weapon==='HJ09'&&b&&r.hp-(kit.overloadUse??b.charge)<1)kit.blocked[2]='自耗后须留 1 生命';
+    if(g.armor==='YS10'&&!spellAt(3)&&!b?.stats?.medkit&&!b?.stats?.r072&&!b?.stats?.r078)kit.costs[3]=1;
+    if(g.armor==='DX10'){
+      for(let k=2;k<=4;k++){
+        const spell=spellAt(k);
+        if(spell?.fx?.heal||spell?.fx?.regen)kit.blocked[k]='油衣禁用治疗';
+        else if(k===3&&!spell)kit.blocked[k]='油衣禁用急救'
+      }
+    }
+    if(g.weapon==='HJ09'&&b&&!spellAt(2)&&r.hp-(kit.overloadUse??b.charge)<1)kit.blocked[2]='自耗后须留 1 生命';
     return kit
+  }
+  // 轻击、过载与法术直击共用主攻加值。只有表中四件在主攻时计次，其余只耗标。
+  const mainLimits={YS07:2,CT08:2,DX04:3,JG07:1};
+  function mainBonuses(b,target,add){
+    const e=b?.foes[target],s=b?.gearFx||{};
+    if(!e)return;
+    const grant=(id,value)=>{
+      if(has(b.gear,id)&&(!mainLimits[id]||ready(s,id,mainLimits[id])))add(id,'main',value)
+    };
+    if(e.rings)grant('YS07',5);
+    if(s.siphoned)grant('YC08',6);
+    if(e.sand)grant('CT08',4);
+    if(s.marked===target)grant('DX04',2);
+    if(s.match)grant('DX11',s.match);
+    if(s.one)grant('JG04',5);
+    if(s.main===1&&s.previous!==target)grant('JG07',5)
   }
   function preview(r,p,used,kit,stats){
     const g=worn(r);
@@ -350,14 +380,15 @@
     const t=first(foes),hit=first(foes.filter(e=>e.intent.damage));
     const shieldN=(s.shields||0)+1,aidN=(s.aids||0)+1;
     const on=id=>has(g,id),can=(id,limit)=>on(id)&&ready(s,id,limit);
-    const both=n=>{p.light+=n;p.overload+=n};
     const proc=p.procs=[[],[],[],[],[]];
     const onUse=(k,id)=>{proc[k].push(id);return true};
-    const mainUse=id=>{onUse(0,id);onUse(2,id)};
+    mainBonuses(b,b?.target,(id,effect,n)=>{
+      p.light+=n;p.overload+=n;
+      if(mainLimits[id]){onUse(0,id);onUse(2,id)}
+    });
     if(on('YS01')&&full)p.light+=2;
-    if(can('YS03',2)&&f?.resprout)p.light+=4;
+    if(can('YS03',2)&&(f?.resprout||arm>0&&!f.resproutUsed)&&onUse(0,'YS03'))p.light+=4;
     if(can('YS05',2)&&s.chain===2&&s.previous===b?.target&&onUse(0,'YS05'))p.light+=6;
-    if(can('YS07',2)&&f?.rings){both(5);mainUse('YS07')}
     if(on('YS08')&&s.seed)p.shield+=5;
     if(on('YS09'))p.light+=full?-2:5;
     if(on('YS12'))p.shield+=shieldN===1?-3:shieldN>=3?5:0;
@@ -366,7 +397,6 @@
     if(can('YC05',3)&&energy-kit.costs[0]===1&&onUse(0,'YC05'))p.light+=4;
     if(on('YC06')&&(shieldN===2||shieldN===4))p.shield+=6;
     if(can('YC07',2)&&s.lastCost&&used!==s.lastCost&&onUse(2,'YC07'))p.overload+=5;
-    if(on('YC08')&&s.siphoned)both(6);
     if(on('YC09')&&!kit.lightRepriced)p.light+=11;
     if(on('YC10'))p.shield-=3;
     if(on('YC11')&&!s.lights)p.light-=2;
@@ -377,19 +407,16 @@
     if(on('CT01')&&f?.hp<=12)p.light+=4;
     if(can('CT04',2)&&foes.some(e=>e.armor>0&&e.intent.damage>0)&&onUse(1,'CT04'))p.shield+=3;
     if(can('CT05',2)&&arm&&onUse(4,'CT05'))p.jamExtra=Math.min(arm,kit.jamCap??Infinity,8);
-    if(can('CT08',2)&&f?.sand){both(4);mainUse('CT08')}
     if(on('CT09')){p.overload-=4;p.bypass=true}
     if(on('CT10'))p.shield+=shieldN===1?10:-3;
     if(on('CT11')&&!s.bursts)p.overload+=arm?-4:7;
     if(on('CT12')){if(s.clay)p.light+=6;p.jam-=1}
     if(on('DX01')&&['siphon','heal','armor'].includes(m?.effect))p.light+=3;
     if(on('DX03')&&s.wick)p.jamExtra=(p.jamExtra||0)+5;
-    if(can('DX04',3)&&s.marked!=null&&s.marked===b?.target){both(2);mainUse('DX04')}
     if(on('DX05')&&s.night)p.light+=s.night;
     if(can('DX06',2)&&energy-kit.costs[1]===1&&onUse(1,'DX06')){p.shield+=3;p.seconds++}
     if(on('DX08')&&s.shade){p.shield+=5;p.seconds+=.5}
     if(on('DX09'))p.overload+=half?-5:8;
-    if(on('DX11')&&s.match)both(s.match);
     if(on('DX12'))p.overload+=m&&!m.damage?7:-2;
     if(on('FC01')&&f?.left>6)p.light+=2;
     if(can('FC04',3)&&live>1&&f===t&&f.windTurn!==f.turn&&onUse(0,'FC04'))p.light+=3;
@@ -401,9 +428,7 @@
     if(on('FC11')&&f)p.overload+=f.left>8?6:f.left<=2?-3:0;
     if(on('FC12')&&!s.jams){p.jam=.5;p.jamExtra=(p.jamExtra||0)+10}
     if(on('JG01')&&live>1&&foes.every(e=>e.hp>=f.hp))p.light+=2;
-    if(on('JG04')&&s.one)both(5);
     if(on('JG05')&&live>1)p.overload+=Math.min(7,Math.floor((Math.max(...foes.map(e=>e.hp))-f.hp)/2));
-    if(on('JG07')&&s.main===1&&s.previous!==b?.target)both(5);
     if(on('JG09')){p.overload-=live>1?8:3;if(live>1)p.sideOverload+=12}
     if(on('JG10'))p.shield+=s.aids?-2:4;
     if(can('JG11',2)){
@@ -432,7 +457,6 @@
     if(aidN===1){
       if(on('YS06')&&b?.guard>0)p.heal+=4;
       if(on('YS10')&&!stats?.medkit&&!stats?.r072&&!stats?.r078)p.heal-=7;
-      if(on('YS11'))p.heal-=3;
       if(on('YC03'))p.heal+=half?9:-3;
       if(on('HJ04')&&s.spent>=5)p.heal+=6;
       if(on('HJ11')&&s.bursts)p.heal-=6
@@ -443,7 +467,7 @@
   }
   function beforeCast(r,k,p){
     const b=r.battle;
-    if(!active(b.gear))return;
+    if(!active(b.gear)||k>=5)return;
     const s=b.gearFx??={},e=b.foes[b.target];
     const locked={target:b.target,hp:e.hp,armor:e.armor,energy:b.charge,left:e.left,damage:e.intent.damage,live:alive(b).length};
     for(const id of p.procs[k])count(s,id);
@@ -462,13 +486,23 @@
       if(g.armor==='JG06'&&!s.JG06){s.JG06=true;for(const f of foes)delay(f,1.5)}
     }
   }
+  function afterMain(b,target,armor){
+    const g=b.gear,s=b.gearFx,e=b.foes[target];
+    e.rings=false;e.sand=false;s.match=0;s.siphoned=false;s.one=false;
+    if(has(g,'YS08')&&!e.hp&&alive(b).length&&!s.seed&&ready(s,'YS08',2)){s.seed=true;count(s,'YS08')}
+    if(has(g,'CT08')&&armor>0&&!e.armor&&e.hp>0&&!e.sandUsed){e.sandUsed=true;e.sand=true}
+    s.previous=target;count(s,'main')
+  }
+  function markFruit(g,e){
+    if(has(g,'YS03')&&e.hp>0&&!e.resproutUsed)e.resprout=e.resproutUsed=true
+  }
   function afterCast(r,k,p,lock,used,amount,strike){
-    if(!lock)return;
+    if(!lock||k>=5)return;
     const b=r.battle,s=b.gearFx,g=b.gear,e=b.foes[lock.target],on=id=>has(g,id);
     let refund=0;
     if(k===0||k===2){
       if(k===0){
-        if(on('YS03')&&e.resprout&&ready(s,'YS03',2)){count(s,'YS03');e.resprout=false}
+        if(p.procs[0].includes('YS03')){e.resproutUsed=true;e.resprout=false}
         s.chain=s.previous===lock.target?(s.chain||0)+1:1;
         if(s.chain===3)s.chain=0;
         if(used>0&&on('CT07')&&!s.CT07&&amount>0&&amount===lock.armor-p.strip&&lock.hp===e.hp&&!e.armor){s.CT07=true;refund++}
@@ -485,10 +519,7 @@
         if(!s.bursts&&on('HJ02'))s.apron=true;
         count(s,'bursts')
       }
-      e.rings=false;e.sand=false;s.match=0;s.siphoned=false;s.one=false;
-      if(on('YS08')&&!e.hp&&alive(b).length&&!s.seed&&ready(s,'YS08',2)){s.seed=true;count(s,'YS08')}
-      if(on('CT08')&&lock.armor>0&&!e.armor&&e.hp>0&&!e.sandUsed){e.sandUsed=true;e.sand=true}
-      s.previous=lock.target;count(s,'main')
+      afterMain(b,lock.target,lock.armor)
     }else if(k===1){
       count(s,'shields');
       s.hammer=false;s.seed=false;s.cool=false;s.shade=false;s.touched=false;s.resin=false
@@ -503,6 +534,7 @@
       count(s,'aids')
     }else{
       count(s,'jams');
+      markFruit(g,e);
       if(on('FC09'))for(const f of b.foes){
         if(f!==e&&f.hp>0&&f.jamTurn!==f.turn){delay(f,1.5);f.jamTurn=f.turn}
       }
@@ -545,12 +577,13 @@
     if(!m.damage||!active(b.gear))return 0;
     const g=b.gear,s=b.gearFx;
     let tanked=0;
-    const lessen=(id,limit,value)=>{
-      if(loss>tanked&&has(g,id)&&ready(s,id,limit)){
-        tanked+=Math.min(value,loss-tanked);count(s,id)
+    const lessen=(id,limit,value,key=id)=>{
+      if(loss>tanked&&has(g,id)&&ready(s,key,limit)){
+        tanked+=Math.min(value,loss-tanked);count(s,key)
       }
     };
     if(m.damage<=12)lessen('YS02',2,3);
+    if(b.charge<=1)lessen('YC02',1,4,'YC02Guard');
     if(m.damage>=16)lessen('CT02',2,4);
     if(m.grout){tanked+=Math.min(7,loss-tanked);delete m.grout}
     if(!s.danger&&!blocked)lessen('DX02',1,5);
@@ -576,15 +609,18 @@
     const patient=m.healTarget==null?e:b.foes[m.healTarget];
     const restored=m.healed??(m.effect==='heal'&&patient===e?e.hp-lock.hp:0);
     if(restored>0&&patient?.hp>0){
-      if(on('YS03')&&!patient.resproutUsed){patient.resprout=patient.resproutUsed=true}
+      markFruit(g,patient);
       if(on('YS11')&&!patient.thorn){
         patient.thorn=true;
         const amount=Math.min(9,restored+3);strike(b,patient,amount);notes.push('藤环反伤 '+amount)
       }
     }
-    if(m.effect==='siphon'&&b.charge<lock.energy){
-      if(on('YC02')&&!s.YC02){s.YC02=true;b.charge++;notes.push('潜衣保住 1 充能')}
-      if(b.charge<lock.energy&&on('YC08')&&!s.siphoned&&ready(s,'YC08',2)){count(s,'YC08');s.siphoned=true}
+    if(m.effect==='siphon'&&b.charge<lock.energy&&on('YC02')&&!s.YC02){
+      s.YC02=true;b.charge++;notes.push('潜衣保住 1 充能')
+    }
+    const drained=m.effect==='siphon'&&b.charge<lock.energy;
+    if((drained||lock.energy===0&&m.damage>0)&&r.hp>0&&on('YC08')&&!s.siphoned&&ready(s,'YC08',2)){
+      count(s,'YC08');s.siphoned=true;notes.push('耳坠下次主攻 +6')
     }
     if(blocked>0){
       s.touched=true;
@@ -595,10 +631,34 @@
       if(exact&&on('JH04')&&!s.JH04){s.JH04=true;if(b.charge<5){b.charge++;notes.push('镜扣返能 1')}}
       if(r.hp>0&&broken&&on('YC10')&&ready(s,'YC10',2)){count(s,'YC10');strike(b,e,6);notes.push('刺甲反击 6')}
       if(r.hp>0&&exact&&on('JH06')&&!s.JH06){s.JH06=true;strike(b,e,8);notes.push('镜甲反击 8')}
+      if(r.hp>0&&e.hp>0&&on('YS11')&&!s.YS11){s.YS11=true;strike(b,e,5);notes.push('藤环格挡反击 5')}
     }
     reduced(b,lock.live);
     return notes.join(' · ')
   }
-  root.FogGear={items,forKit,bossIds,favored,ensure,missing,chest,local,redirects,take,equip,reward,pickBoss,alternatives,exchange,markScout,reveal,
+  // 法术模块负责灯杖、苔包与强化的整次缩放。这里只向主目标首段提供一次加值。
+  const spellMain=p=>p.counterType==='light'||p.counterType==='heavy';
+  function spellPlan(b,p,add){
+    if(active(b.gear)&&spellMain(p))mainBonuses(b,p.target,add)
+  }
+  function spellCommit(b,p,before){
+    if(!active(b.gear))return;
+    const s=b.gearFx??={};
+    if(s.lastSpellId!=null&&p.castId<=s.lastSpellId)return;
+    s.lastSpellId=p.castId;
+    if(spellMain(p)){
+      for(const id of Object.keys(mainLimits)){
+        if(has(b.gear,id)&&p.procs.some(x=>x.source===id&&x.effect==='main'))count(s,id)
+      }
+      s.chain=0;
+      afterMain(b,p.target,before.armor)
+    }
+    s.spent=(s.spent||0)+p.spent;
+    reduced(b,before.live)
+  }
+  function spellTick(b,prior){
+    if(active(b.gear)&&b.gearFx)reduced(b,prior)
+  }
+  root.FogGear={spellPlan,spellCommit,spellTick,items,forKit,bossIds,favored,ensure,missing,chest,local,redirects,take,equip,reward,pickBoss,alternatives,exchange,markScout,reveal,
     loadout,preview,opening,newArmor,beforeCast,afterCast,expire,beforeMove,protect,survive,afterMove};
 })(window);

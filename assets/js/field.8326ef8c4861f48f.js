@@ -582,7 +582,8 @@ root.createField=function createField(){
     return true
   }
   // 署名：Codex（OpenAI）｜2026-12-25｜驱雾寻路到共边前半格，兼容远端扩展、多入口和中途接管。
-  const beforeFront=r=>({tiles:r.tiles.slice(0,-1)});
+  // 署名：Codex（OpenAI）｜2026-12-27｜旧区视图复用主图的有效期，扩图或刷新机关时一同失效。
+  const beforeFront=r=>graph(r).beforeFront??={tiles:r.tiles.slice(0,-1)};
   function crossing(r){
     const front=r.tiles.at(-1),t=r.tiles[r.pos],h=r.hero;
     if(!h||!t||front.cleared||r.battle||r.done||front===t)return null;

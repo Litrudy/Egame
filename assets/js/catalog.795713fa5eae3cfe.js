@@ -1,3 +1,4 @@
+// 署名：Codex（OpenAI）｜2026-12-27｜按可用原招与独立分支标注遗物，登记法术主攻首段来源。
 // 署名：Codex（OpenAI）｜2026-12-25｜沿用遗物试拼的十二件轮廓和三档说明，供冒险、图鉴、工坊共用。
 (function(root){
   'use strict';
@@ -170,6 +171,35 @@
       (line[x-1]==='#'||line[x+1]==='#')&&(rows[y-1]?.[x]==='#'||rows[y+1]?.[x]==='#')));
   }
   root.RELICS=Object.fromEntries(items.map(o=>[o.id,o]));
+  // 同一行可以有多个独立分支。一个分支所列条件须同时满足，空分支无需原招。
+  // 这里标记的是装配依赖，不替代战中的血线、空间、题型、次数和先后顺序。
+  const bind=(ids,...routes)=>{
+    const shared=Object.freeze(routes.map(route=>Object.freeze(route)));
+    for(const id of ids.split(' '))root.RELICS[id].actionRoutes=shared
+  };
+  bind('salt mirror',['guard']);
+  bind('bell sponge washer spill r046 r056 r061 r062 r063 r065 r066 r075 r088 r099 r106 r110 r116 r120',['basic']);
+  bind('fan ember pump cannon r049 r050 r054 r111',['overload']);
+  bind('pouch r067 r070 r071 r074',['aid']);
+  bind('medkit r072 r078',['standardAid']);
+  bind('rivet whistle tuner r079 r080 r082 r083 r084 r105 r113',['jam']);
+  bind('winch r052',['basic','overload']);
+  bind('ratchet r064 r081',['basic','jam']);
+  bind('r051',['overload','jam']);
+  bind('r069',['jam','aid']);
+  bind('r117',['basic','aid']);
+  bind('scale',['light'],['overload']);
+  bind('printer',['light'],['basic'],['aid']);
+  bind('r047 r102 r108 r114',['light'],['basic']);
+  bind('r053',['overload'],['overload','basic']);
+  bind('r077',[],['aid']);
+  bind('r101',['basic'],['overload']);
+  bind('r115',['basic'],['jam']);
+  bind('r118',['light'],['jam']);
+  bind('r119',[],['basic']);
+  // 只允许转入已经满足条件的主攻加值，不能由法术代替条件本身。
+  for(const id of ['hook','reel','homing','r055','r058','r070','r071','r080','r087','r090','r099','r107','r119'])
+    root.RELICS[id].spellMain=true;
   // 互斥文案和装入检查都取上面的同一份数据。
   for(const item of items)if(item.excludes.length)
     item.conflict='与'+item.excludes.map(id=>root.RELICS[id].name).join('、')+'互斥。';

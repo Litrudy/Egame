@@ -1,3 +1,6 @@
+// 署名：Codex（OpenAI）｜2026-12-27｜统一原招可用性和法术主攻判定，隔离过载专属效果。
+// 署名：Codex（OpenAI）｜2026-12-26｜校准砝码仍仅接受轻击和过载的精确击杀。
+// 署名：Codex（OpenAI）｜2026-12-26｜通用主攻承接法术直伤，排除轻击和过载的专属次数。
 // 署名：Codex（OpenAI）｜2026-12-25｜共用空间判定与互斥组，隔离预付轻击和复层护盾的重复收益。
 // 署名：Codex（OpenAI）｜2026-12-25｜第二、三批遗物的探索效果、空间判定、战前快照、单次结算与存档。
 (function(root){
@@ -6,6 +9,42 @@ const defs=root.RELICS, extras=Object.values(defs).filter(o=>o.power);
 const restore=(r,n)=>{r.hp=Math.min(r.maxHp,r.hp+n)};
 const count=(f,key)=>f[key]=(f[key]||0)+1;
 const armed=(r,id)=>r.pack?.items?Object.hasOwn(r.pack.items,id):r.relics?.includes(id);
+// 战内只读本战装配。B/W/X 增强原招，S 独立施放。旧版无研习时保留初始五招。
+function actions(r,b=r.battle){
+  const kit=r.training||b?.station?.kit||r.station?.kit||{};
+  const ids=b?b.arts?.ids:root.FogArts?.selected?.(r);
+  const original=k=>{
+    const id=ids?.[k];
+    if(!id)return !r.learning||!!r.training;
+    const art=root.FogArts?.byId[id];
+    return art?!art.spell&&art.slot===k+1:/^[BWX]/.test(id)
+  };
+  const variant=kit.heal==='mini'||kit.heal==='slow';
+  const canHeal=(b?.gear||r.gear?.slots)?.armor!=='DX10';
+  return {light:true,guard:true,basic:!kit.shield||kit.shield==='basic',
+    overload:(!kit.attack||kit.attack==='overload')&&original(2),
+    aid:canHeal&&(variant||original(3)),standardAid:canHeal&&!variant&&original(3),jam:original(4)}
+}
+function compatibility(r,id,b=r.battle){
+  const item=defs[id];
+  if(!item)return null;
+  const enabled=actions(r,b),routes=item.actionRoutes||[[]];
+  const available=routes.map(route=>route.every(key=>enabled[key]));
+  return {status:available.every(Boolean)?'active':available.some(Boolean)?'partial':'inactive',
+    available,spellMain:!!item.spellMain}
+}
+// 反制轻重描述的是主攻类型，不授予 F1 / F3 身份。动作编号永远不作槽位下标。
+function main(k,p){
+  if(k===0||k===2)return true;
+  return (k===5||k===6||k===7)&&(p?.counterType==='light'||p?.counterType==='heavy')&&
+    !!p.effects&&('hit' in p.effects||'all' in p.effects)
+}
+function spellBonus(p,add){
+  if(!main(p.actionId,p)||p.actionId<5)return null;
+  return (id,value)=>{
+    if(defs[id]?.spellMain&&Number.isFinite(value)&&value)add(id,'main',value)
+  }
+}
 function value(r,id){
   const lit=r.lit;
   if(!armed(r,id))return 0;
@@ -104,12 +143,14 @@ function answer(b,ok,mode,full){
 }
 function loadout(r,kit,overload){
   const b=r.battle,s=b?.stats,f=b?.relicFx||{};
+  // 原招费用钩子早于法术覆盖槽位，先在本次只读配装中统一判断可用分支。
+  const enabled=kit.relicActions=actions(r,b);
   if(!s)return;
-  if(s.medkit){
+  if(s.medkit&&enabled.standardAid){
     kit.names[3]=f.second?'第二针':'第一针';kit.costs[3]=1;
     if(f.wait>0)kit.blocked[3]='还需答对 '+f.wait+' 题'
   }
-  if(overload&&(f.bursts||0)<2&&(s.pump||s.cannon)){
+  if(overload&&enabled.overload&&(f.bursts||0)<2&&(s.pump||s.cannon)){
     kit.names[2]=s.pump?'定量过载':'排空过载';
     kit.costs[2]=kit.overloadUse=s.pump?3:5
   }
@@ -141,8 +182,9 @@ function preview(r,p,kit,s,basic,overload){
   if(s.ember&&f.ember===i)p.light+=s.ember;
   if(s.spring&&kit.costs[0]>0&&b.charge-kit.costs[0]===1&&(f.springs||0)<2)p.light+=s.spring;
   if(holds(b,f.whistle)&&f.whistle.idx!==i&&(f.whistles||0)<2)p.light+=s.whistle;
+  if(overload||kit.variant)p.overload+=bonus;
   if(overload){
-    p.overload+=bonus+(f.loaded||0);
+    p.overload+=f.loaded||0;
     if((f.bursts||0)<2)p.overload+=s.pump||s.cannon||0
   }
   if(f.tuner)p.jamDamage=f.tuner
@@ -150,20 +192,21 @@ function preview(r,p,kit,s,basic,overload){
 // 仅在整次主攻及其副击结算后处理。精确击杀按护甲和蛛丝吸收后的实际伤害判定。
 function hit(r,b,k,i,before,amount,used){
   const s=b.stats,f=b.relicFx??={},foe=b.foes[i];
+  const overload=k===2&&actions(r,b).overload;
   f.transfer=0;
   if(k===0){
     count(f,'lights');
     if(s.spring&&used!==0&&b.charge===1&&(f.springs||0)<2)count(f,'springs');
     if(f.ember===i)delete f.ember;
     if(holds(b,f.whistle)&&f.whistle.idx!==i)count(f,'whistles')
-  }else{
+  }else if(overload){
     count(f,'bursts');f.loaded=0;
     if(s.ember&&!f.emberUsed&&foe.hp>0){f.ember=i;f.emberUsed=true}
   }
   delete f.whistle;
   if(foe.hp<=0){
     const excess=amount-before.armor-before.hp;
-    if(s.scale&&!f.precise&&Math.abs(excess)<1e-7){restore(r,s.scale);f.precise=true}
+    if((k===0||overload)&&s.scale&&!f.precise&&Math.abs(excess)<1e-7){restore(r,s.scale);f.precise=true}
     if(s.hook&&!f.hooked&&excess>0&&b.foes.some(e=>e.hp>0)){
       f.transfer=Math.min(s.hook,excess);f.hooked=true
     }
@@ -238,17 +281,27 @@ function injury(r,b,before){
   const f=b.relicFx??={},s=b.stats;
   if(s.wax&&!f.waxUsed&&before>r.maxHp/2&&r.hp>0&&r.hp<=r.maxHp/2){restore(r,s.wax);f.waxUsed=true}
 }
-root.FogRelics={spatial,snapshot,wind,branch,ticket,compass,shoes:r=>value(r,'shoes'),begin,victory,
+function spellPlan(b,p,add){
+  const f=b.relicFx||{},s=b.stats,i=p.target;
+  const bonus=spellBonus(p,add);
+  if(!bonus)return;
+  bonus('hook',f.transfer);
+  if(combo(f,i))bonus('reel',s.reel);
+  if(f.consecutive===i&&(f.pairs||0)<2)bonus('homing',s.homing)
+}
+root.FogRelics={actions,compatibility,main,spellBonus,spellPlan,spatial,snapshot,wind,branch,ticket,compass,shoes:r=>value(r,'shoes'),begin,victory,
   answer,loadout,preview,hit,aid,cast,expire,protect,injury};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜按主目标实伤与实耗结算换手、过载、归零和斩杀。
+// 署名：Codex（OpenAI）｜2026-12-26｜法术主攻按整次命中处理换手与斩杀，不重复触发过载和追击。
 // 署名：Codex（OpenAI）｜2026-12-25｜第四批 043–060、085–096 的轻击、实耗、换手和斩杀。预览与命中共用同一次伤害计算。
 (function(root){
 'use strict';
 const available=(s,f,id,cap=1)=>s[id]>0&&(f[id]||0)<cap;
 const spend=(f,id)=>f[id]=(f[id]||0)+1;
 const heal=(r,n)=>{r.hp=Math.min(r.maxHp,Math.round((r.hp+n)*1000)/1000)};
-const main=k=>k===0||k===2;
+const main=(k,p)=>root.FogRelics.main(k,p);
 const switched=(f,i)=>f.previous!=null&&f.previous!==i;
 const oneRight=(b,shot)=>shot&&b.n-shot.n===1&&b.ok-shot.ok===1;
 
@@ -278,9 +331,28 @@ function loadout(r,kit,overload){
     kit.costs[0]=2;
     kit.names[0]='压字轻击';
   }
-  if(overload&&s.r054&&(f.bursts||0)<2){
+  if(overload&&kit.relicActions.overload&&s.r054&&(f.bursts||0)<2){
     kit.costs[2]=kit.overloadUse=f.bursts?3:4;
     kit.names[2]=f.bursts?'风箱二段':'风箱一段';
+  }
+}
+
+// 多段只在原本的致死段或末段判断斩杀。照面已由法术方案扣过，剩余段不会打到尸体。
+// 在独立的敌人与装备快照上预判段间新生护甲，开战快照和实战触发次数保持不变。
+function lastSegment(b,p,foe,armor,silk){
+  const e={...foe,armor,silk,intent:{...foe.intent}};
+  const view={...b,gearFx:{...b.gearFx},foes:b.foes.map(other=>other===foe?e:other)};
+  for(const [index,damage] of p.hits.entries()){
+    const need=e.hp+e.silk+(p.bypass?0:e.armor)-damage;
+    if(need<=0||index===p.hits.length-1)return {index,need};
+    const hp=e.hp,priorArmor=e.armor,web=Math.min(e.silk,damage);
+    const blocked=p.bypass?0:Math.min(e.armor,damage-web);
+    e.silk-=web;e.armor-=blocked;e.hp-=damage-web-blocked;
+    p.rules?.afterStrike?.(view,e,hp,priorArmor);
+    if(view.mutation===1&&!e.mutated&&e.hp<=e.max/2){
+      e.armor+=root.FogGear?.newArmor?.(view,e,12)??12;
+      e.mutated=true
+    }
   }
 }
 
@@ -305,7 +377,8 @@ function finishPlan(b,p,k,raw){
     plan.amount+=s.r045-cut;
   }
   // 斩杀只算一次。锯/铆机增加的主伤害也要先打穿残余防护。绕甲不绕丝。
-  const need=foe.hp+silk+(light||!p.bypass?armor:0)-plan.amount;
+  const segment=p.hits?.length>1&&(s.r093||s.r095||s.r096)?lastSegment(b,p,foe,armor,silk):null;
+  const need=segment?.need??(foe.hp+silk+(light||!p.bypass?armor:0)-plan.amount);
   if(need>=1){
     if(available(s,f,'r095',2)&&need<=s.r095){
       plan.finish='r095';plan.amount+=need;
@@ -314,6 +387,11 @@ function finishPlan(b,p,k,raw){
     }
   }else if(need<=-1&&available(s,f,'r093')&&-need<=s.r093){
     plan.finish='r093';plan.trim=-need;plan.amount+=need;
+  }
+  if(segment&&plan.finish){
+    plan.hits=p.hits.slice(0,segment.index+1);
+    plan.hits[segment.index]+=plan.amount-raw;
+    plan.amount=plan.hits.reduce((sum,n)=>sum+n,0);
   }
   return plan;
 }
@@ -355,12 +433,12 @@ function preview(r,p,kit,s,basic,overload){
   if(p.split)root.FogStationBattle?.split(b,p);
   plan.light=finishPlan(b,p,0,p.light);
   p.light=plan.light.amount;
-  if(overload){
+  if(overload||kit.variant){
     p.overload+=bonus;
-    if(can('r052')&&b.relicFx?.basic&&b.relicFx.absorbed&&b.guard>0&&b.shield>0){
+    if(overload&&can('r052')&&b.relicFx?.basic&&b.relicFx.absorbed&&b.guard>0&&b.shield>0){
       plan.dropShield=true;p.overload+=s.r052;
     }
-    if(s.r054&&(f.bursts||0)<2)p.overload+=s.r054;
+    if(overload&&s.r054&&(f.bursts||0)<2)p.overload+=s.r054;
     plan.burst=finishPlan(b,p,2,p.overload);
     p.overload=plan.burst.amount;
   }
@@ -369,7 +447,7 @@ function preview(r,p,kit,s,basic,overload){
 function beforeCast(r,b,k,i,p,used){
   const f=b.attackFx??={},s=b.stats,plan=p.attackPlan;
   f.paidToZero=used>0&&b.charge===used;
-  if(main(k)&&switched(f,i)&&available(s,f,'r085')&&b.foes[i].hp===b.foes[i].max){
+  if(main(k,p)&&switched(f,i)&&available(s,f,'r085')&&b.foes[i].hp===b.foes[i].max){
     heal(r,s.r085);spend(f,'r085');
   }
   if(k===2&&plan.dropShield){
@@ -389,8 +467,6 @@ function beforeHit(r,b,k,i,p){
   e.armor-=a.strip;
   if(a.fold)spend(f,'r045');
   if(a.shuttle)spend(f,'r086');
-  if(a.finish)spend(f,a.finish);
-  if(a.trim)f.trim=a.trim;
 }
 
 // 此时主副击已经打完。寄信筒先寄回主击实际打掉的生命，再让双针表比较。
@@ -419,10 +495,16 @@ function hit(r,b,k,i,before,amount,p,used,strike){
     }else f.rail={i,n:b.n,ok:b.ok};
   }else{
     delete f.rail;
-    if(s.r049&&!f.bursts&&e.hp>0&&e.hp<=e.max/4)heal(r,s.r049);
+    if(k===2&&a.overload&&s.r049&&!f.bursts&&e.hp>0&&e.hp<=e.max/4)heal(r,s.r049);
   }
   if(e.hp>0)return;
   const excess=amount-before.armor-before.hp;
+  // 先确认主目标真的倒下。多段之间可能出现新护甲，预览不扣斩杀次数。
+  const finisher=k===0?a.light:a.burst;
+  if(finisher?.finish){
+    spend(f,finisher.finish);
+    if(finisher.trim&&Math.abs(excess)<1e-7)f.trim=finisher.trim;
+  }
   if(Math.abs(excess)<1e-7){
     const t=r.tiles[b.step];
     if(s.r091&&!r.training&&t&&!t.punchPaid&&t.task!=='boss'&&!root.FogDeep?.is(b.enemy)&&!['boss','hawks'].includes(t.enemy)&&!['boss','hawks'].includes(b.enemy)){
@@ -443,7 +525,7 @@ function cast(r,b,k,i,p,used){
   const s=b.stats,f=b.attackFx,a=p.attackPlan,zero=f.paidToZero;
   delete f.paidToZero;
   if(f.fold===2)f.fold=0;
-  if(main(k)){
+  if(main(k,p)){
     delete f.tooth;
     if(f.zero===2){spend(f,'r058');delete f.zero}
   }
@@ -460,7 +542,7 @@ function cast(r,b,k,i,p,used){
     spend(f,'bursts');
     if(zero&&available(s,f,'r050')){f.recoil=s.r050;spend(f,'r050')}
     if(used===4&&available(s,f,'r051')){f.flask=s.r051;spend(f,'r051')}
-    if(s.r053&&!f.temperature&&(f.temps?.length||0)<2&&!f.temps?.includes(used)&&used>=3){
+    if(s.r053&&!f.temperature&&(f.temps?.length||0)<2&&!f.temps?.includes(used)&&used>=3&&(used!==4||a.basic)){
       (f.temps??=[]).push(used);
       if(used===5)heal(r,s.r053);
       else f.temperature=used;
@@ -468,7 +550,7 @@ function cast(r,b,k,i,p,used){
   }else if(k===4&&f.flask){
     heal(r,f.flask);delete f.flask;
   }
-  if(!main(k)&&zero&&available(s,f,'r055')){f.tooth=true;spend(f,'r055')}
+  if(!main(k,p)&&zero&&available(s,f,'r055')){f.tooth=true;spend(f,'r055')}
   if(available(s,f,'r057')){
     if(used!==1)f.abacus=[];
     else{
@@ -507,9 +589,30 @@ function protectTrim(r,b,i,blocked,loss){
   delete f.trim;
   return amount;
 }
-root.FogRelicAttacks={begin,answer,loadout,preview,beforeCast,beforeHit,hit,cast,protect,protectTrim};
+function spellPlan(b,p,add){
+  const s=b.stats,f=b.attackFx||{},i=p.target,e=b.foes[i],old=b.foes[f.previous];
+  p.attackPlan={};
+  const bonus=root.FogRelics.spellBonus(p,add);
+  if(!bonus)return;
+  if(f.tooth)bonus('r055',s.r055);
+  if(f.zero===2)bonus('r058',s.r058);
+  if(available(s,f,'r087')&&switched(f,i)&&old?.hp>0&&e.left<old.left){
+    p.attackPlan.faster=true;bonus('r087',s.r087)
+  }
+  if(available(s,f,'r090',2)&&f.route?.length===2&&f.route[0]!==i&&f.route[1]===i){
+    p.attackPlan.turnout=true;bonus('r090',s.r090)
+  }
+}
+function spellFinish(b,p,raw,rules){
+  if(!main(p.actionId,p))return;
+  const fx=p.effects;
+  return p.attackPlan.burst=finishPlan(b,{strip:fx.strip||0,bypass:fx.pierce,hits:p.mainHits,rules},p.actionId,raw)
+}
+root.FogRelicAttacks={spellPlan,spellFinish,begin,answer,loadout,preview,beforeCast,beforeHit,hit,cast,protect,protectTrim};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜区分真实急救与换栏，接收施法返能并只消费一次窗格扣。
+// 署名：Codex（OpenAI）｜2026-12-26｜法术主攻按主守卫和巡逻怪共用缉雾号旗次数。
 // 署名：Codex（OpenAI）｜2026-12-25｜第四批 073–078、103–114 的战果、路线、内衬和跨战奖励。
 (function(root){
 'use strict';
@@ -609,7 +712,9 @@ function begin(r,b,t){
   }
 }
 function changeCharge(r,b,previousCharge){
-  if(b.stats.r112&&previousCharge<3&&b.charge>=3)(b.journeyFx??={}).window??=1
+  // 施法传入的是本次实付后的余额，不能用施法前余额或栏位推算。2 表示本战已经兑现。
+  if(r.training||!b.stats.r112||!Number.isFinite(previousCharge)||previousCharge>=3||!(b.charge>=3))return;
+  (b.journeyFx??={}).window??=1
 }
 function answer(r,b,ok){
   if(ok&&b.charge===3)changeCharge(r,b,2)
@@ -617,7 +722,7 @@ function answer(r,b,ok){
 function loadout(r,kit){
   const equipped=r.pack?.items?r.pack.items.r078:r.relics?.includes('r078');
   const jar=r.battle?r.battle.stats.r078:equipped;
-  if(jar&&!kit.blocked[3]){
+  if(jar&&kit.relicActions.standardAid&&!kit.blocked[3]){
     kit.names[3]='封口急救';
     kit.costs[3]=2
   }
@@ -642,7 +747,7 @@ function preview(r,p,kit,s,basic,overload){
   const key=b&&banner(b,f,b.target);
   if(key&&!f[key]){
     p.light+=s.r107;
-    if(overload)p.overload+=s.r107
+    if(overload||kit.variant)p.overload+=s.r107
   }
   const damage=(f.chalk||0)+((f.jams||0)<2?s.r113||0:0);
   if(damage)p.jamDamage=(p.jamDamage||0)+damage
@@ -653,8 +758,8 @@ function beforeCast(r,b,k){
 }
 function cast(r,b,k,i,p,used,stripped,strike){
   const f=b.journeyFx??={},s=b.stats;
-  if(s.r114&&(k===0||k===1))f.first??=k;
-  if(k===0||k===2){
+  if(s.r114&&(k===0||k===1&&b.relicFx?.basic))f.first??=k;
+  if(root.FogRelics.main(k,p)){
     const key=banner(b,f,i);
     if(key)f[key]=true
   }
@@ -688,7 +793,7 @@ function victory(r,b,t,hpBeforeBottle){
   };
   if(f.sealed)restore('r078');
   if(b.charge===0)restore('r073');
-  if(!f.aidUsed&&!b.healed&&b.gear?.armor!=='DX10')restore('r074');
+  if(s.r074&&!f.aidUsed&&!b.healed&&root.FogRelics.actions(r,b).aid)restore('r074');
   if(s.r075&&fx.basic&&fx.absorbed&&b.guard>0&&b.shield>0)save(r,'r075',Math.min(b.shield,s.r075));
   if(s.r076&&b.foes.length>=2&&f.loss)restore('r076',Math.min(s.r076,f.loss));
   if(s.r077&&low){
@@ -696,10 +801,18 @@ function victory(r,b,t,hpBeforeBottle){
     save(r,'r077',s.r077)
   }
 }
-root.FogRelicJourney={spatial,snapshot,expand,update,secret,complete,begin,changeCharge,answer,loadout,
+function spellPlan(b,p,add){
+  const bonus=root.FogRelics.spellBonus(p,add);
+  if(!bonus)return;
+  const f=b.journeyFx||{},key=banner(b,f,p.target);
+  if(key&&!f[key])bonus('r107',b.stats.r107)
+}
+root.FogRelicJourney={spellPlan,spatial,snapshot,expand,update,secret,complete,begin,changeCharge,answer,loadout,
   preview,beforeCast,cast,afterMove,victory};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜按实际原招承接基础盾与复沓唱筒，通用标记仅供法术主攻。
+// 署名：Codex（OpenAI）｜2026-12-26｜主攻共享针剂、血线与计时加成，法术不消耗过载专属效果。
 // 署名：Codex（OpenAI）｜2026-12-25｜第四批护盾、治疗、截频、答题和通用遗物。预览不改变状态，按战斗存档续算。
 (function(root){
 'use strict';
@@ -716,13 +829,14 @@ function begin(r,b){
 function loadout(r,kit){
   const s=r.battle?.stats, f=r.battle?.tactics||{};
   if(!s)return;
-  if(s.r072){kit.costs[3]=2;kit.names[3]='巡诊急救'}
-  if(s.r083&&!f.jams){
+  const enabled=kit.relicActions;
+  if(enabled.standardAid&&s.r072){kit.costs[3]=2;kit.names[3]='巡诊急救'}
+  if(enabled.jam&&s.r083&&!f.jams){
     kit.costs[4]=1;kit.names[4]='窄频截断';kit.jamCap=s.r083
-  }else if(s.r084&&(f.jams||0)<2){
+  }else if(enabled.jam&&s.r084&&(f.jams||0)<2){
     kit.costs[4]=3;kit.names[4]='重锤截频'
   }
-  if((f.shields||0)<2&&(s.r066||s.r120))kit.names[1]=s.r066?'单响闸':'复层盾'
+  if(enabled.basic&&(f.shields||0)<2&&(s.r066||s.r120))kit.names[1]=s.r066?'单响闸':'复层盾'
 }
 function lostHealth(s,f){
   if(s.r116&&!f.patchSpent){f.patch=s.r116;f.patchSpent=true}
@@ -772,7 +886,11 @@ function answer(r,b,ok,mode,full,loss){
   }
   if(s.r101&&!f.chant&&(f.chants||0)<2){
     if(f.pairMode===mode){
-      f.chant=mode==='C'?'overload':'shield';f.chants=(f.chants||0)+1;
+      // 装配在开战时锁定。不可兑现的那一支既不占待用位，也不扣本战组数。
+      const enabled=root.FogRelics.actions(r,b);
+      if(mode==='C'?enabled.overload:enabled.basic){
+        f.chant=mode==='C'?'overload':'shield';f.chants=(f.chants||0)+1
+      }
       delete f.pairMode
     }else f.pairMode=mode
   }
@@ -804,15 +922,17 @@ function preview(r,p,kit,s,basic,overload){
   if(pending(b,f.needle)&&f.needle.i===i)both+=s.r080;
   p.light+=both+(f.scratch||0)+(f.clip||0)+(f.letterLight||0)+(f.wedge||0)+(f.wrench||0);
   if(f.pageTarget===i)p.light+=s.r100;
-  if(overload)p.overload+=both+(f.chant==='overload'?s.r101:0);
+  if(overload||kit.variant)p.overload+=both;
+  if(overload&&f.chant==='overload')p.overload+=s.r101;
   if(s.r064&&!f.folded&&b.guard>0&&f.basic&&b.relicFx?.absorbed)p.fold=Math.min(s.r064,b.shield);
   const jam=(p.fold||0)+(f.wrench||0)+((f.jams||0)<2?s.r084||0:0);
   if(jam){p.tacticJam=jam;p.jamDamage=(p.jamDamage||0)+jam}
 }
 function beforeCast(r,b,k,i,p){
   const f=state(b),s=b.stats;
-  if(s.r115&&b.lastSkill==null&&(k===1||k===4))f.wedge=s.r115;
-  if(s.r117&&((k===1&&b.lastSkill===3)||(k===3&&!f.aid&&b.lastSkill===1)))f.hinged=true;
+  const basic=p.attackPlan?.basic??root.FogRelics.actions(r,b).basic;
+  if(s.r115&&b.lastSkill==null&&(k===1&&basic||k===4))f.wedge=s.r115;
+  if(s.r117&&basic&&((k===1&&b.lastSkill===3)||(k===3&&!f.aid&&b.lastSkill===1)))f.hinged=true;
   if(k===3&&!f.aid&&s.r071){
     if(r.hp>r.maxHp/2)f.offensive=2;else f.defensive=2
   }
@@ -839,7 +959,7 @@ function jam(r,b,i,p,strike){
 }
 function cast(r,b,k,i,p,used,stripped,strike){
   const s=b.stats,f=state(b);
-  if(k===0||k===2){
+  if(root.FogRelics.main(k,p)){
     // 击杀后原读条已经消失，仍需把成功兑现的听诊针记作已用。
     if(f.needle?.i===i&&f.needle.turn===b.foes[i].turn&&b.foes[i].intent.ring!==2)f.needleUsed=true;
     delete f.needle;
@@ -849,9 +969,9 @@ function cast(r,b,k,i,p,used,stripped,strike){
     if(k===0){
       f.scratch=f.clip=f.letterLight=f.wedge=0;
       if(f.pageTarget===i)f.pageTarget=-1
-    }else if(f.chant==='overload')delete f.chant
+    }else if(k===2&&p.attackPlan?.overload&&f.chant==='overload')delete f.chant
   }
-  if(k===1){
+  if(k===1&&b.relicFx.basic){
     f.shields=(f.shields||0)+1;
     f.basic=true;f.firstBlock=null;
     f.anklet=f.hammer=f.letterShield=0;
@@ -904,7 +1024,10 @@ function afterMove(r,b,i,m,blocked,loss,strike,repeat,guardLeft){
   if(s.r119&&!f.watch&&(f.groups||0)<2){
     f.moves=(f.moves||0)+1;
     if(f.moves===2){
-      f.watch=f.watchLoss?'shield':'attack';f.moves=0;f.groups=(f.groups||0)+1;f.watchLoss=false
+      if(!f.watchLoss||root.FogRelics.actions(r,b).basic){
+        f.watch=f.watchLoss?'shield':'attack';f.groups=(f.groups||0)+1
+      }
+      f.moves=0;f.watchLoss=false
     }
   }
 }
@@ -915,5 +1038,14 @@ function checkKills(r,b){
     f.wrench=b.stats.r118;f.wrenchUsed=true
   }
 }
-root.FogRelicTactics={begin,answer,preview,loadout,beforeCast,cast,protect,injury,afterMove,checkKills};
+function spellPlan(b,p,add){
+  const bonus=root.FogRelics.spellBonus(p,add);
+  if(!bonus)return;
+  const f=b.tactics||{},s=b.stats;
+  bonus('r070',f.tray);bonus('r099',f.paper);
+  if(f.offensive)bonus('r071',s.r071);
+  if(f.watch==='attack')bonus('r119',s.r119);
+  if(pending(b,f.needle)&&f.needle.i===p.target)bonus('r080',s.r080)
+}
+root.FogRelicTactics={spellPlan,begin,answer,preview,loadout,beforeCast,cast,protect,injury,afterMove,checkKills};
 })(window);

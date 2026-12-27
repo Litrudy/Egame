@@ -2456,12 +2456,20 @@ button:is(.action.primary,.level.sel,.loot.sel,.loc.sel){border-color:#ffe4a0;ba
  .campBoost{padding:.54em .86em}
 }
 
+/* 署名：Antigravity（Google DeepMind）｜2026-12-27｜局内快捷点读按钮与设置页自动发音偏好样式。 */
 /* 署名：Codex（OpenAI）｜2026-12-26｜双语筛选、法语长短语与战斗重音键。 */
 .catalogGrades{grid-template-columns:repeat(5,minmax(0,1fr))}
 .catalogGrades .gradeBtn:first-child{grid-row:span 2}
 .catalogGrades .gradeBtn,.trialBooks .gradeBtn{white-space:nowrap;min-height:2.24em;font-size:.88em}
 .catalogGrades .gradeBtn:nth-child(n+6):not([aria-pressed=true]),.trialBooks .gradeBtn:nth-child(n+5):not([aria-pressed=true]){color:#b0f0e3;border-color:#4b807c;background:#223b42}
 .word .accent,.mechWord,.mechOpts .action,.longStem,.opt.longOption{overflow-wrap:anywhere}
+.voiceQuick{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;min-width:34px;min-height:34px;border-radius:50%;border:1px solid #968261;background:#1a3340;color:var(--mint);margin-left:.32em;vertical-align:middle;font-size:.46em;flex:none}
+.voiceQuick svg{width:1.15em;height:1.15em}
+.voiceQuick:hover,.voiceQuick:focus-visible{border-color:var(--gold);color:#fff2d4;background:#254b52}
+.mechWord .voiceQuick{font-size:.58em;margin-left:.45em}
+.artVoice{display:flex;align-items:center;justify-content:space-between;gap:.75em;flex-wrap:wrap;padding:.62em .8em;border:1px solid #9a8a6666;background:#101f2cc2;border-radius:.44em;line-height:1.52}
+.artVoice small{display:block;font-size:.78em}
+.artVoicePicks{display:flex;gap:.36em;flex-wrap:wrap}
 .keys.frKeys{gap:.42vh;max-height:28vh}
 .keys.frKeys>div:first-child .key{color:#9af1df;background:#184545;font-weight:700}
 .keys.frKeys .key{touch-action:manipulation}
@@ -2472,5 +2480,119 @@ button:is(.action.primary,.level.sel,.loot.sel,.loc.sel){border-color:#ffe4a0;ba
  .catalogGrades .gradeBtn{font-size:clamp(10px,2.7vw,14px);padding:.14em .04em;min-height:2.8em}
  .trialBooks .gradeBtn{font-size:.82em}
  .keys.frKeys{gap:.32vh}
+}
+
+/* 署名：Codex（OpenAI）｜2026-12-27｜接入既有法术的自由栏显示与反馈。 */
+/* 署名：Codex（OpenAI）｜2026-12-26｜招式录的元素、充能与用途筛选，三栏直装和手机双列翻阅。 */
+#folio .abFacets{display:flex;align-items:center;gap:.5em;margin:.58em 0 .76em}
+#folio .abFacets select{font-family:inherit;font-size:.87em;font-weight:600;line-height:1.4;
+  min-width:0;min-height:2.36em;padding:.32em 1em .32em .64em;color:#d5e7e6;background:#112431;
+  border:1px solid #47626b;border-radius:.42em;color-scheme:dark;cursor:pointer}
+#folio .abFacets select:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+#folio .abFacets .abTab{margin-left:auto;color:#b8d4d7}
+#folio .abBar input{color:#f6eddb;min-height:1.7em}
+#folio .abBar>div{flex-wrap:wrap}
+#folio .abBar label{flex:1 1 15em;min-width:13em;max-width:20em}
+#folio .abBar .abTab{padding-inline:.58em}
+#folio .abPage{grid-template-columns:1.17fr 1.7fr 1fr}
+#folio .abRow{min-height:2.87em;gap:.52em;line-height:1.4}
+#folio .abRow small{color:#bacbd1;font-size:.85em}
+#folio .abRow em{color:#f8d18b}
+#folio .abRow svg,#folio .abLink svg{width:1.4em;height:1.4em;flex-shrink:0;font-size:1em;margin:0}
+#folio .abLink small{margin-left:auto;color:#f9d79b;font-size:.84em}
+#folio .abRow:not([aria-pressed=true]):hover,#folio .abTab:not([aria-pressed=true]):hover,
+#folio .abLink:hover,#folio .abEquipped:hover{color:#ffdfad;background-color:#34505b73}
+#folio .abLink{padding:.55em .3em;border-radius:.36em;line-height:1.4}
+#folio .abLink svg{width:1.28em;height:1.28em}
+#folio .abSeal .spellIcon{width:3.9em;height:3.9em;padding:.56em;flex:none;background:linear-gradient(145deg,#243d48,#101d2d);
+  border:1px solid #9acbc76b;border-radius:37% 37% 50% 50%;box-shadow:inset 0 1px #fff2,0 0 0 3px #93cebc10}
+#folio .abSeal h3 em{display:inline-block;margin-left:.76em;padding:.25em .48em;letter-spacing:.03em;
+  border-radius:.28em;border:1px solid #ffcf803b;background:#ffcf800c}
+#folio .abKind{display:flex;align-items:baseline;flex-wrap:wrap;gap:.22em .75em;color:#b4caca}
+#folio .abKind strong{font-size:1.07em}
+#folio .abEn strong{line-height:1.32}
+#folio .abEquip>span{line-height:1.58}
+#folio .abEmpty{justify-content:center;gap:1em}
+#folio .abDest{display:flex;gap:.48em;width:100%}
+#folio .abTo{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:.24em;padding:.56em .28em;
+  border-radius:.42em;border:1px solid #658d92;background:#1b3744;color:#e8efec;font-size:.89em;line-height:1.44}
+#folio .abTo small{color:#b2cdcd;font-size:.89em;overflow-wrap:anywhere}
+#folio .abTo.preferred{color:#cbffed;border-color:#86d5be;background:linear-gradient(165deg,#295853,#193943)}
+#folio .abTo.equipped{color:#ffe4a9;border-color:#d0ac72;background:linear-gradient(165deg,#55402d,#353038)}
+#folio .abTo.equipped small{color:#d8c39f}
+#folio .abTo:hover,#folio .abSet:hover{border-color:#b2ffed;box-shadow:0 0 0 1px #b2ffed50 inset}
+#folio .abEquipped b{overflow-wrap:anywhere}
+#folio .abEquipped{gap:.42em}
+#folio #abRows{height:21em;overscroll-behavior:contain;scrollbar-gutter:stable}
+#panel .abSpellLine b{display:inline-flex;align-items:center;gap:.52em;color:#a1efda}
+#panel .abSpellLine .spellIcon{width:1.44em;height:1.44em}
+@media(max-width:920px){
+  #folio .abPage{grid-template-columns:1fr 1.4fr}
+  #folio .abBar{flex-wrap:wrap}
+  #folio .abBar>div{gap:.18em}
+  #folio .abBar .abTab{padding-inline:.46em}
+  #folio .abBar label{max-width:none}
+  #folio .abRow small{display:block}
+  #folio .abRoute>div{gap:.24em .84em}
+  #folio .abLink{padding:.34em .18em}
+  #folio .abDetail{padding:1em}
+}
+@media(max-width:640px){
+  #panel[data-view=artbook]{padding:.95em .8em}
+  #folio .abFacets{display:grid;grid-template-columns:1.15fr 1fr 1fr auto;gap:.34em;margin:.58em 0}
+  #folio .abFacets select{width:100%;font-size:.88em;min-height:2.92em;padding:.32em 0 .32em .36em}
+  #folio .abFacets .abTab{font-size:.82em;min-height:3em;padding-inline:.22em}
+  #folio .abBar .abTab{padding:.66em .32em}
+  #folio .abBar>div:has(>:nth-child(6)){display:grid;grid-template-columns:repeat(3,1fr)}
+  #folio .abBar label{padding:.36em .58em}
+  #folio .abBar input{font-size:max(16px,1em)}
+  #folio #abRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;
+    height:auto;max-height:11.2em;overflow-x:hidden;overflow-y:auto;gap:.32em;padding:0;scrollbar-gutter:auto}
+  #folio #abRows>small{grid-column:1/-1}
+  #folio .abRow{display:grid;grid-template-columns:auto 1fr;gap:.14em .5em;width:100%;min-height:3.8em;padding:.34em .44em}
+  #folio .abRow b{font-size:1.04em}
+  #folio .abRow svg{grid-row:1 / 3}
+  #folio .abRow small{margin:0;grid-column:2}
+  #folio .abLeft>small{padding-bottom:.47em}
+  #folio .abDetail{padding:.94em}
+  #folio .abSeal{gap:.8em}
+  #folio .abSeal .spellIcon{width:3.24em;height:3.24em;padding:.39em}
+  #folio .abSeal h3{font-size:1.5em}
+  #folio .abKind{margin-top:.8em}
+  #folio .abRule{min-height:0}
+  #folio .abDest{gap:.38em}
+  #folio .abTo{font-size:.95em}
+  #folio .abLink{font-size:.88em;min-height:2.87em}
+  #folio .abSlots{grid-template-columns:repeat(5,minmax(0,1fr))}
+  #folio .abEquipped{font-size:.86em;line-height:1.35;min-height:4em}
+  #folio .abStudy{line-height:1.48}
+  #folio .abStudy .action{min-height:3.1em}
+}
+@media(max-width:380px){
+  #folio .abFacets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #folio .abFacets .abTab{justify-self:stretch;margin:0}
+  #folio .abRow{gap:.14em .36em}
+  #folio .abRow svg{width:1.18em;height:1.18em}
+  #folio .abSeal h3 em{font-size:.5em}
+}
+
+/* 署名：Codex（OpenAI）｜2026-12-27｜接入既有法术的自由栏显示与反馈。 */
+/* 署名：Codex（OpenAI）｜2026-12-26｜法术信息、可用次数及短时效果在战斗栏的排版。 */
+.skills .skill.spellCast{
+  background:linear-gradient(120deg,#354b5c,#253347 84%);
+  border-color:#708f9b;min-width:0;padding-inline:.42em;gap:.42em
+}
+.skills .skill.spellCast:enabled{border-color:#83d2c4;box-shadow:inset 0 0 1em #52dac010}
+.skills .skill.spellCast:enabled:hover,.skills .skill.spellCast:focus-visible{border-color:var(--gold);background:#3c5262}
+.skills .spellCast .sigil{flex-shrink:0;line-height:1}
+.skills .spellCast .spellIcon{width:1.05em;height:1.05em;vertical-align:middle}
+.skills .spellCast>span:last-child{min-width:0}
+.skills .spellCast sup{white-space:nowrap}
+.skills .spellCast small{font-size:.75em;line-height:1.24;text-wrap:balance;overflow-wrap:anywhere;color:#d9e6ec}
+#costline.spellStatus{color:#a0efe0;line-height:1.2;white-space:normal;text-wrap:balance}
+@media(max-width:680px),(max-height:620px){
+ .skills .skill.spellCast{gap:.24em;font-size:.88em;padding-inline:.28em}
+ .skills .spellCast small{font-size:.79em}
+ .skills .spellCast .spellIcon{width:.86em;height:.86em}
 }
 

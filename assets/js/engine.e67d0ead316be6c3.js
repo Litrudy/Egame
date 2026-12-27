@@ -1,3 +1,9 @@
+// 署名：Codex（OpenAI）｜2026-12-27｜旧局卸下或替换法术时保留原卷，招式录与书摊共用同一装配入口。
+// 署名：Codex（OpenAI）｜2026-12-27｜主线按实际装配读取战前与战内栏位。
+// 署名：Codex（OpenAI）｜2026-12-27｜跨栏装配只保留一份，战前按实际装配预览，旧档远海法术按持有记录开放。
+// 署名：Codex（OpenAI）｜2026-12-26｜旧局已购买的跨区法术迁移后依然可用。
+// 署名：Codex（OpenAI）｜2026-12-26｜跨栏保留治疗限制，地方群缓每战两次，未穿盾保留减伤，余响不可延迟。
+// 署名：Codex（OpenAI）｜2026-12-26｜地方招式不再需要连招或先学其他技能，法术可在三个自由栏间移动。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 按本局领悟记录验证每一招、锁定空栏并单列首领秘技。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.12.0 统一研习、驱雾、购书和随行手册的五栏选择与开战快照。
 // 署名：Codex（OpenAI）｜2026-12-25｜地方技能登记、招式预览、接招与战斗状态。只在成功施放时结算。
@@ -6,41 +12,27 @@
 const zones=['雨杉林','盐潮滩','赤陶坡','灯芯泽','风车原','旧港','晶辉洞','灰烬炉',
              '雾岸前哨','沉钟港','悬帆高原','赤轨炉城','晶脊矿庭','长夜灯市','倒悬钟庭','鲸眠雾海'];
 const base=['轻击','基础盾','过载','急救','截频'], price=['1','1','3+','2','2'];
-const units=['轻击伤害','护盾值','过载总伤','急救回复','截频秒数'];
 const bankKeys=['nextLight','nextShield','nextBurst',null,'nextJam'];
-const labels={
- always:'施放时',first:'本招首次施放',again:'本招从第二次起',odd:'本招第奇数次',even:'本招第偶数次',
- open:'作为本战第一招',variety:'已用过至少三栏技能',after1:'上一招为轻击',after2:'上一招为盾',after3:'上一招为 F3',
- after4:'上一招为急救',after5:'上一招为截频',same:'与上次攻击同一目标',switch:'与上次攻击目标不同',return:'攻击目标按甲→乙→甲折返',
- marked:'当前敌招已被截频',early:'目标读条还剩至少 6 秒',late:'目标读条还剩至多 2.5 秒',rush:'任意两敌出招相差不超过 2 秒',
- heavy:'目标预告至少 14 伤',echo:'目标正在施放多段招',fast:'目标最先出手（含并列）',slow:'有其他敌人更早出手',
- armor:'目标有甲或丝幕',bare:'目标无甲且无丝幕',fresh:'目标满血',finish:'目标生命不高于一半',crowd:'至少两名敌人存活',
- solo:'只剩一个敌人',shield:'我方仍有护盾',blocked:'最近一次敌方攻击被盾全挡',hurt:'最近一记敌招造成生命损失',
- low:'我方生命不高于一半',one:'恰有 1 充能',two:'恰有 2 充能',three:'恰有 3 充能',four:'恰有 4 充能',full:'满 5 充能',
- streak:'已连续答对至少 2 题',spell:'最近一题拼写正确',beat:'上次出招后只答了 1 题且答对',pair:'上次出招后只答了 2 题且全对',
- pause:'上次出招后还没答题'
-};
 const effectText={
  hit:n=>'本击伤害 +'+n,side:n=>'对另一敌人分击 '+n,strip:n=>'先削 '+n+' 甲',block:n=>'盾值 +'+n,
  time:n=>'盾时长 +'+n+' 秒',heal:n=>'本次回复 +'+n,jam:n=>'截频 +'+n+' 秒',
+ shield:n=>'法盾 +'+n+'（4 秒）',burn:n=>'每秒灼伤 '+n+'，持续 3 秒',regen:n=>'每秒回复 '+n+'，持续 3 秒',
+ summon:n=>'召唤物每 2 秒追击 '+n+'，共 3 次',slow:n=>'全体敌人延后 '+n+' 秒（每战前两次，余响除外）',
  nextLight:n=>'下次轻击 +'+n,nextShield:n=>'下次护盾 +'+n,nextBurst:n=>'下次过载 +'+n,nextJam:n=>'下次截频 +'+n+' 秒',
  ward:n=>'下次敌方攻击穿盾后减伤 '+n,delay:n=>'另一名最先出手的敌人推迟 '+n+' 秒（每战共两次）',refund:n=>'返还 '+n+' 充能（每战共一次）'
 };
 const list=[],byId=Object.create(null),resolvers=Object.create(null);
-function add(zone,entries,resolve){
- const index=zones.indexOf(zone);
+function add(zone,entries){
+ const index=zones.indexOf(zone),special=entries.length===1;
  const prefix=(index<8?'B':'W')+(index%8+1)+'-';
- if(index<0||entries.length!==(resolve?1:8))throw Error('地方编排错误 '+zone);
- entries.forEach((row,i)=>{
-   const [slot,name,delta,cond,fx,story,en,zh]=row,id=prefix+(resolve?9:i+1);
-   if(row.length!==8||byId[id]||list.some(s=>s.name===name)||!base[slot-1]||!(delta<0)||!story||!en||!zh)throw Error('招式记录错误 '+name);
-   const cost=units[slot-1]+' −'+(-delta)+(slot===5?' 秒':'');
-   if(!resolve&&(!labels[cond]||!Object.keys(fx).length||Object.entries(fx).some(([k,v])=>!(v>0)||!effectText[k])))throw Error('规则错误 '+name);
-   const trigger=resolve?cond:labels[cond];
-   const outcome=resolve?fx:Object.entries(fx).map(([k,n])=>effectText[k](n)).join('，');
-   const item=Object.freeze({zone,id,index,slot,name,delta,cond,fx,story,en,zh,cost,trigger,outcome,special:!!resolve,
-     desc:cost+'。'+trigger+'，'+outcome+'。'});
-   if(resolve)resolvers[id]=resolve;
+ if(index<0||(!special&&entries.length!==8))throw Error('地方编排错误 '+zone);
+ entries.forEach(([slot,name,fx,story,en,zh],i)=>{
+   const id=prefix+(special?9:i+1);
+   if(byId[id]||!base[slot-1]||!story||!en||!zh)throw Error('招式记录错误 '+name);
+   const cost=price[slot-1]+' 充能',trigger=base[slot-1]+'施放时';
+   const outcome=Object.entries(fx).map(([k,n])=>effectText[k](n)).join('，');
+   const item=Object.freeze({zone,id,index,slot,name,fx,story,en,zh,cost,trigger,outcome,special,
+     desc:base[slot-1]+' · '+cost+'。'+outcome+'。'});
    byId[id]=item;list.push(item)
  })
 }
@@ -59,10 +51,11 @@ function addBoss(boss,row,resolve){
 const slots=['light','shield','attack','heal','jam'];
 const studying=r=>!!r?.learning&&!r.training;
 const known=r=>Array.isArray(r.learning?.known)?r.learning.known:[];
-// 手册也必须先开启对应栏位。已领悟的招式卸下后仍可改装该栏手册。
+// 已学法术不限定默认栏，已装备的手册也能独立开启该栏。
 function slotReady(r,k){
  return Number.isInteger(k)&&k>=0&&k<slots.length&&
-   (k<2||!studying(r)||known(r).some(id=>byId[id]?.slot===k+1))
+   (k<2||!studying(r)||!!(r.battle?.station?.kit||r.station?.kit)?.[slots[k]]||
+    known(r).some(id=>byId[id]?.spell||byId[id]?.slot===k+1))
 }
 function available(r){
  if(r.training)return new Set([...zones,'首领秘技']);
@@ -79,13 +72,17 @@ function learned(r,a,open){
  if(r?.training)return !!byId[a.id];
  if(studying(r))return !!byId[a.id]&&known(r).includes(a.id);
  if(a.boss)return false;
+ // 旧档按区域开放地方招式。远海法术只认历史购买或已装配的卷，不能靠抵达首格获得全区法术。
+ if(a.spell&&a.index>=8){
+   return !!(r?.trade?.books?.includes(a.id)||r?.arts?.slice(2,5).includes(a.id))
+ }
  if(open?.has(a.zone))return true;
- return a.index<8&&!a.special&&Array.isArray(r?.trade?.books)&&r.trade.books.includes(a.id)
+ return (a.index<8||a.spell)&&!a.special&&Array.isArray(r?.trade?.books)&&r.trade.books.includes(a.id)
 }
 function valid(ids,open,r){
  return base.map((_,i)=>{
    const a=byId[ids?.[i]];
-   if(a?.slot!==i+1)return null;
+   if(!a||(a.spell?i<2||ids.indexOf(a.id)!==i:a.slot!==i+1))return null;
    return (open||studying(r)||a.boss&&r)&&!learned(r,a,open)?null:a.id
  })
 }
@@ -100,34 +97,60 @@ function selected(r){
  });
  return ids
 }
-// 学会不等于穿戴。装入手册仅清空本栏，不移除购买记录。
-function clearSlot(r,slot){
- const k=slots.indexOf(slot);
- if(k<0||r.training||r.battle||r.done)return false;
- const ids=selected(r);
- ids[k]=null;
- r.arts=ids;
+// 无研习记录的技能旧档可能只记了已装配的法术。改装前留在书架，不在只读预览时写档。
+function storeSlots(r,ids){
+ if(!r.learning&&Array.isArray(r.arts)){
+   for(const id of r.arts.slice(2,5)){
+     const a=byId[id];
+     if(!a?.spell||a.index<8)continue;
+     const books=(r.trade??={}).books??=[];
+     if(!books.includes(id))books.push(id)
+   }
+ }
+ if(Array.isArray(r.arts))r.arts.splice(0,r.arts.length,...ids);
+ else r.arts=ids;
  return true
 }
-function equip(r,id){
+// 学会不等于穿戴。装入手册仅清空本栏，不移除购买记录。
+function clearSlot(r,slot){
+ if(r.training||r.battle||r.mechanism||r.done||r.hp<=0)return false;
+ if(slot===null)return storeSlots(r,base.map(()=>null));
+ const k=Number.isInteger(slot)?slot:slots.indexOf(slot);
+ if(k<0||k>=slots.length)return false;
+ const ids=selected(r);
+ ids[k]=null;
+ return storeSlots(r,ids)
+}
+function equip(r,id,k=byId[id]?.slot-1){
  const a=byId[id];
  if(r.training||r.battle||r.done||r.mechanism||r.hp<=0||!learned(r,a,available(r)))return false;
- const k=a.slot-1;
- if(!Array.isArray(r.arts))r.arts=selected(r);
+ if(!Number.isInteger(k)||(a.spell?k<2||k>4:k!==a.slot-1))return false;
+ const ids=selected(r);
+ for(let i=0;i<ids.length;i++)if(ids[i]===id)ids[i]=null;
  if(r.station?.kit)delete r.station.kit[slots[k]];
- r.arts[k]=a.id;
- return true
+ ids[k]=a.id;
+ return storeSlots(r,ids)
 }
 function begin(r,b){
  const ids=selected(r);
- if(ids.some(Boolean))b.arts={ids,bank:{},counts:[0,0,0,0,0],seq:[],hits:[],history:[],right:0,delays:0,refunds:0}
+ if(ids.some(Boolean))b.arts={ids,bank:{},counts:[0,0,0,0,0],delays:0,refunds:0}
 }
 function loadout(r,kit){
  const a=r.battle?.arts;
- if(!a&&!studying(r))return;
- const ids=studying(r)?(r.battle?valid(a?.ids,null,r):selected(r)):a.ids;
+ if(!a&&!studying(r)&&(r.battle||!r.arts))return;
+ const ids=r.battle?valid(a?.ids,null,r):selected(r);
  kit.originalNames=kit.names.slice();
- ids.forEach((id,k)=>{if(byId[id])kit.names[k]=byId[id].name});
+ kit.spells={};
+ const healBlock=kit.blocked[3];
+ ids.forEach((id,k)=>{
+   const art=byId[id];if(!art)return;
+   kit.names[k]=art.name;
+   if(art.spell){
+     kit.spells[k]=art;kit.costs[k]=art.mana;kit.locked[k]=false;
+     const reason=root.FogSpells.reason(r,art,healBlock);
+     if(reason)kit.blocked[k]=reason;else delete kit.blocked[k]
+   }
+ });
  if(!studying(r))return;
  const choice=r.battle?.station?.kit||r.station?.kit||{};
  const attack=choice.attack==='tide'||(['fork','pierce'].includes(choice.attack)&&choice.attack===kit.variant);
@@ -137,41 +160,12 @@ function loadout(r,kit){
    if(ids[k]||(ready&&(k===2?attack:k===3&&heal)))continue;
    kit.locked[k]=true;
    kit.names[k]=ready?'未装配':'未领悟';
-   kit.blocked[k]=ready?'请先为 F'+(k+1)+' 装入招式':'请先领悟 F'+(k+1)+' 招式'
+   kit.blocked[k]=ready?'请先为 F'+(k+1)+' 装入招式':'按 L 领悟任意法术或本栏招式'
  }
 }
-function answer(b,ok,mode){
- const a=b.arts;if(!a)return;
- a.right=ok?a.right+1:0;a.spell=ok&&mode==='C';
- if(ok&&a.regen?.length){
-   // 渡灯寄放的药量只随正确答案返还，答错不耗次数。
-   const n=a.regen.shift();
-   return n
- }
-}
-function test(c,x){
- const {b,a,e,live,k,r}=x,n=a.counts[k],last=a.seq.at(-1),h=a.hits,dt=b.n-a.n;
- switch(c){
-  case 'always':return true;
-  case 'first':return !n;case 'again':return n>0;case 'odd':return !(n%2);case 'even':return n%2===1;
-  case 'open':return !a.seq.length;case 'variety':return a.counts.filter(Boolean).length>=3;
-  case 'same':return h.at(-1)===b.target;case 'switch':return h.length>0&&h.at(-1)!==b.target;
-  case 'return':return h.length>=2&&h.at(-2)===b.target&&h.at(-1)!==b.target;
-  case 'marked':return a.jammed?.[b.target]===e.turn;case 'early':return e.left>=6;case 'late':return e.left<=2.5;
-  case 'rush':return live.some((f,i)=>live.slice(i+1).some(g=>Math.abs(g.left-f.left)<=2));
-  case 'heavy':return e.intent.damage>=14;case 'echo':return !!e.intent.ring;
-  case 'fast':return !live.some(f=>f.left<e.left);case 'slow':return live.some(f=>f.left<e.left);
-  case 'armor':return e.armor>0||e.silk>0;case 'bare':return !e.armor&&!e.silk;
-  case 'fresh':return e.hp===e.max;case 'finish':return e.hp<=e.max/2;
-  case 'crowd':return live.length>1;case 'solo':return live.length===1;
-  case 'shield':return b.guard>0&&b.shield>0;case 'blocked':return !!a.blocked;case 'hurt':return !!a.hurt;
-  case 'low':return r.hp<=r.maxHp/2;
-  case 'one':case 'two':case 'three':case 'four':case 'full':return b.charge===['','one','two','three','four','full'].indexOf(c);
-  case 'streak':return a.right>=2;case 'spell':return !!a.spell;
-  case 'beat':case 'pair':return dt===(c==='beat'?1:2)&&b.ok-a.ok===dt;
-  case 'pause':return dt===0;
-  default:return c.startsWith('after')&&last===Number(c.slice(5))
- }
+function answer(b,ok){
+ const a=b.arts;
+ if(ok&&a?.regen?.length)return a.regen.shift()
 }
 // 所有预览均基于扣费前快照。保留原装盾、过载对象及改价，用独立字段记录招式名称。
 function alternateAttack(r){const atk=(r.training||r.battle?.station?.kit||r.station?.kit)?.attack;return !!atk&&atk!=='overload'}
@@ -183,19 +177,20 @@ function preview(r,p,kit,used){
  const fields=['light','shield','overload','heal','jam'];
  const origStrip=p.strip;
  for(let k=0;k<5;k++){
-   if(kit.locked?.[k])continue;
+   if(kit.locked?.[k]||kit.spells?.[k])continue;
    const s=byId[a.ids[k]],banked=k===2&&alternateAttack(r)?0:a.bank[bankKeys[k]]||0;
    if(s&&studying(r)&&(s.slot!==k+1||!learned(r,s)))continue;
    if(!s&&!banked)continue;
    const x={r,b,e,live,other,a,k,p,used,kit};
-   const special=s?.special?resolvers[s.id](x):null;
-   const active=s?.special?special.on:!!s&&test(s.cond,x);
+   const special=s?.boss?resolvers[s.id](x):null;
+   const active=!!s;
    const fx=active?{...(special?.fx||s.fx)}:{};
    if(!other)delete fx.side;
-   if(!other||a.delays>=2)delete fx.delay;
+   if(!other||a.delays>=2||other.intent?.ring===2)delete fx.delay;
+   if(fx.slow&&a.counts[k]>=2)delete fx.slow;
    if(a.refunds>=1)delete fx.refund;
    const direct=fx[['hit','block','hit','heal','jam'][k]]||0;
-   const key=fields[k],delta=(s?.delta||0)+direct+banked;
+   const key=fields[k],delta=direct+banked;
    p[key]=Math.max(k===4 ? .5 : 0,p[key]+delta);
    if(fx.time)p.seconds=Math.round(1000*(p.seconds+fx.time))/1000;
    if(fx.side)p[k===0?'sideLight':'sideOverload']+=fx.side;
@@ -219,34 +214,21 @@ function cast(r,b,k,i,p,used,amount){
  if(fx.ward){a.ward=Math.max(a.ward||0,fx.ward);msg.push('减伤 '+a.ward)}
  if(fx.delay){
    const f=b.foes[plan.other];
-   if(f?.hp>0){f.left+=fx.delay;f.intent.duration+=fx.delay;a.delays++;msg.push('旁敌 +'+fx.delay+'s')}
+   const seconds=root.FogSpells?.postpone(b,f,fx.delay);
+   if(seconds){a.delays++;msg.push('旁敌 +'+seconds+'s')}
  }
  if(fx.refund&&b.charge<5&&used>0){b.charge++;a.refunds++;msg.push('返还 1 能')}
- if(fx.regen){a.regen=fx.regen.slice();msg.push('留药 '+a.regen.reduce((m,n)=>m+n,0))}
- if(fx.ripple){a.ripple=i;msg.push('已留潮响')}
+ if(root.FogSpells)msg.push(...root.FogSpells.effects(b,i,fx));
+ if(Array.isArray(fx.regen)){a.regen=fx.regen.slice();msg.push('留药 '+a.regen.reduce((m,n)=>m+n,0))}
  if(k===1)delete a.reflect;
  if(fx.reflect){a.reflect=fx.reflect;msg.push(byId[a.ids[1]]?.boss?'铁钳待发':'已架反风帆')}
  if(fx.future){a.future={i,turn:b.foes[i].turn};msg.push('下招延后')}
- if(fx.swap){
-   const t=b.foes[i],f=b.foes[plan.other];
-   if(f?.hp>0&&t.hp>0){
-     const gap=Math.max(0,f.left-t.left);
-     t.left+=gap;t.intent.duration+=gap;f.left-=gap;f.intent.duration-=gap;
-     a.swaps=(a.swaps||0)+1;msg.push('对调出招时间')
-   }
- }
- if(fx.store)a.cargo=fx.store;
- if(fx.unload)delete a.cargo;
- if(k===0||k===2){a.hits.push(i);a.hitTurn=b.foes[i].turn;if(a.hits.length>2)a.hits.shift()}
- if(k===4)(a.jammed??={})[i]=b.foes[i].turn;
- a.counts[k]++;a.n=b.n;a.ok=b.ok;
- a.seq.push(k+1);if(a.seq.length>4)a.seq.shift();
- a.history.push({k:k+1,i,used,amount});if(a.history.length>4)a.history.shift();
+ a.counts[k]++;
  if(plan?.active)a.triggers=(a.triggers||0)+1;
  return msg.join(' · ')
 }
 function protect(b,loss){
- const a=b.arts;if(!a?.ward)return 0;
+ const a=b.arts;if(!a?.ward||loss<=0)return 0; // 署名：Codex（OpenAI）｜2026-12-26｜全挡时保留穿盾减伤。
  const n=Math.min(loss,a.ward);delete a.ward;return n
 }
 function afterMove(r,b,i,m,blocked,loss,strike){
@@ -260,266 +242,280 @@ function afterMove(r,b,i,m,blocked,loss,strike){
    if(foe.hp>0&&r.hp>0){strike(b,foe,n);note=(byId[a.ids[1]]?.boss?'回钳 ':'反风 ')+n}
    delete a.reflect
  }
- if(a.ripple===i){
-   a.bank.nextLight=Math.max(a.bank.nextLight||0,6);
-   delete a.ripple;note+=(note?' · ':'')+'退潮，轻击 +6'
- }
  return note
 }
 function intention(b,i){
  const a=b.arts;if(a?.future?.i!==i)return;
  const e=b.foes[i];if(e.turn<=a.future.turn)return;
- e.left+=3;e.intent.duration+=3;delete a.future
+ root.FogSpells.postpone(b,e,3);delete a.future
 }
 root.FogArts={base,price,bankKeys,zones,list,bossList,byId,add,addBoss,available,valid,learned,slotReady,selected,clearSlot,equip,begin,loadout,preview,answer,cast,protect,afterMove,intention};
 })(typeof window==='undefined'?globalThis:window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜保留技能编号、栏位及原寄语，将地方招式改为单独生效，移除前置与面板扣减。
 // 署名：Codex（OpenAI）｜2026-12-25｜整合十六地招式录到 v0.12.0。
 // 署名：Codex（OpenAI）｜2026-12-25｜雨杉林、盐潮滩、赤陶坡、灯芯泽各八式，含当地见闻与双语口令。
 FogArts.add('雨杉林',[
-  [1,'叩门两响',-2,'beat',{hit:3,nextShield:2},'叩木獾每敲一下都要等树里应一声。答得太慢，它会自己推门。','Knock and wait.','敲完门，等一等。'],
-  [2,'檐沟接露',-3,'echo',{block:6,nextLight:3},'鹿角碰响第二口钟，睡鼠便把檐沟接来的雨珠弹回去。','Listen for the second bell.','留心听第二声钟响。'],
-  [3,'根下第三声',-4,'three',{hit:7,nextLight:2},'头两声从钟楼往下落，第三声从鞋底钻上来。','The ground is humming.','脚下的地在嗡嗡响。'],
-  [4,'嫁枝',-4,'shield',{heal:6,nextLight:4},'嫁枝鹭总要先把翅膀撑在伤员头顶，免得接好的嫩芽给雨打歪。','Keep the wound dry.','别让伤口沾水。'],
-  [5,'已读不回',-1,'after2',{jam:1.5,nextBurst:4},'已读鸮把盾牌翻到空白那面。林子那头又等了一阵。','No reply yet.','还没回信。'],
-  [1,'杉果奉还',-2,'fresh',{hit:3,nextBurst:2},'弹果鼯第一回把杉果递来时，记得连壳一起弹回去。','Send it back.','把它送回去。'],
-  [2,'满囊藏冬',-4,'full',{block:5,nextBurst:4},'藏冬鸡把最后一枚杉果塞进盾沿。开春后，盾上长了棵树。','Save some for winter.','留点儿过冬。'],
-  [3,'年轮齐鸣',-6,'variety',{hit:10,side:6},'木槌、盾沿、铜哨各试过一声，藏在老杉里的鼓手才肯合奏。','Join in when you’re ready.','准备好了就一起奏。']
+  [1,'叩门两响',{hit:2},'叩木獾每敲一下都要等树里应一声。答得太慢，它会自己推门。','Knock and wait.','敲完门，等一等。'],
+  [2,'檐沟接露',{block:1,summon:1},'鹿角碰响第二口钟，睡鼠便把檐沟接来的雨珠弹回去。','Listen for the second bell.','留心听第二声钟响。'],
+  [3,'根下第三声',{hit:3,summon:1},'头两声从钟楼往下落，第三声从鞋底钻上来。','The ground is humming.','脚下的地在嗡嗡响。'],
+  [4,'嫁枝',{heal:2,shield:6},'嫁枝鹭总要先把翅膀撑在伤员头顶，免得接好的嫩芽给雨打歪。','Keep the wound dry.','别让伤口沾水。'],
+  [5,'已读不回',{jam:1,shield:2},'已读鸮把盾牌翻到空白那面。林子那头又等了一阵。','No reply yet.','还没回信。'],
+  [1,'杉果奉还',{hit:1,side:2},'弹果鼯第一回把杉果递来时，记得连壳一起弹回去。','Send it back.','把它送回去。'],
+  [2,'满囊藏冬',{block:2,ward:2},'藏冬鸡把最后一枚杉果塞进盾沿。开春后，盾上长了棵树。','Save some for winter.','留点儿过冬。'],
+  [3,'年轮齐鸣',{hit:3,side:5},'木槌、盾沿、铜哨各试过一声，藏在老杉里的鼓手才肯合奏。','Join in when you’re ready.','准备好了就一起奏。']
 ]);
 
 FogArts.add('盐潮滩',[
-  [1,'换桩松缆',-2,'switch',{hit:3,side:3},'系缆鳐最怕人绕到另一根桩后。它打的活结会顺着旧绳滑回来。','Switch sides.','换到另一边。'],
-  [2,'铺长堤',-3,'early',{time:4,block:1},'西闸的木板薄，胜在够长。隔着三座盐池也能从容过岸。','Take the long way around.','从远路绕过去。'],
-  [3,'退潮露骨',-4,'marked',{hit:9,nextShield:2},'潮钟一停，水面下的老船肋就露出一整排，正好借力。','Wait for low tide.','等到退潮。'],
-  [4,'半瓢淡水',-5,'low',{heal:7,ward:4},'晒盐人把最后半瓢水藏在倒扣的桶里。取水前先看桶有没有脚。','Take small sips.','小口慢慢喝。'],
-  [5,'松开袋口',-1,'heavy',{jam:1.5,nextShield:3},'漏盐鹈装得越满，袋口的绳结就越显眼。顺手一抽，滩上又白了。','Loosen the knot.','把绳结松开。'],
-  [1,'留一粒盐',-2,'two',{hit:3,nextShield:2},'盐工出门带两粒粗盐，一粒打虾钳，一粒垫住盾上松动的铆钉。','Keep one in reserve.','留一粒备用。'],
-  [2,'抢短桥',-4,'late',{block:7,nextJam:1},'东闸最后一块桥板翘起来时，连巡逻的盐锋虾都得让路。','Cross it now!','趁现在过桥！'],
-  [3,'双闸齐开',-6,'rush',{side:10,delay:1.5},'两道浪头挤进同一条水道，守闸人等的正是这一刻。','Open both gates!','两道闸一起开！']
+  [1,'换桩松缆',{shield:1,side:3},'系缆鳐最怕人绕到另一根桩后。它打的活结会顺着旧绳滑回来。','Switch sides.','换到另一边。'],
+  [2,'铺长堤',{time:2},'西闸的木板薄，胜在够长。隔着三座盐池也能从容过岸。','Take the long way around.','从远路绕过去。'],
+  [3,'退潮露骨',{strip:6,shield:4},'潮钟一停，水面下的老船肋就露出一整排，正好借力。','Wait for low tide.','等到退潮。'],
+  [4,'半瓢淡水',{heal:1,regen:2},'晒盐人把最后半瓢水藏在倒扣的桶里。取水前先看桶有没有脚。','Take small sips.','小口慢慢喝。'],
+  [5,'松开袋口',{jam:0.5,ward:3},'漏盐鹈装得越满，袋口的绳结就越显眼。顺手一抽，滩上又白了。','Loosen the knot.','把绳结松开。'],
+  [1,'留一粒盐',{hit:1,shield:2},'盐工出门带两粒粗盐，一粒打虾钳，一粒垫住盾上松动的铆钉。','Keep one in reserve.','留一粒备用。'],
+  [2,'抢短桥',{block:3,time:0.5},'东闸最后一块桥板翘起来时，连巡逻的盐锋虾都得让路。','Cross it now!','趁现在过桥！'],
+  [3,'双闸齐开',{hit:2,side:6,delay:1},'两道浪头挤进同一条水道，守闸人等的正是这一刻。','Open both gates!','两道闸一起开！']
 ]);
 
 FogArts.add('赤陶坡',[
-  [1,'趁软试坯',-1,'early',{hit:2,nextShield:1},'拉坯獭在湿泥上按个指印。等到窑火烧旺，就只好借锤子了。','Press while the clay is soft.','趁陶泥还软，按下去。'],
-  [2,'西窑抬梁',-4,'heavy',{block:6,ward:2},'西拱下的木梁有两道角痕。撞窑羊每回来一次，梁就矮一寸。','Brace the beam.','撑住横梁。'],
-  [3,'东窑破壁',-5,'armor',{strip:9,nextLight:5},'东壁最厚的那块砖反而空心，拓瓦犰狳早在上头留了爪印。','Find the hollow brick.','找到那块空心砖。'],
-  [4,'裂碗合口',-5,'hurt',{heal:8,nextLight:4},'陶母捡起刚摔碎的碗，趁两半还在唱同一个音把裂口合上。','Fit the pieces together.','把碎片拼起来。'],
-  [5,'撤回一砖',-1,'after3',{nextLight:5,ward:2},'东墙刚倒，泥偶便伸手捞回一块砖。它说这样就不算拆过。','I take it back.','我收回刚才那句话。'],
-  [1,'双铲揭盖',-2,'pair',{hit:3,nextShield:3},'吃灰鼹听见第二铲落地就掀盖换气。再多挖一下，灰会扑满脸。','Stop after the second scoop.','挖完第二铲就停。'],
-  [2,'留本验资',-3,'four',{block:6,time:1},'守财蜥查账时，窑工只肯挪一枚铜钱去补盾。余下的摊在桌上。','Check the balance.','查一查余额。'],
-  [3,'半窑反烧',-5,'finish',{hit:9,nextLight:1},'窑里只剩半炉红炭时，陶母会把风门反过来，再烧一道薄釉。','Turn the vent around.','把风口转过来。']
+  [1,'趁软试坯',{hit:1,strip:3},'拉坯獭在湿泥上按个指印。等到窑火烧旺，就只好借锤子了。','Press while the clay is soft.','趁陶泥还软，按下去。'],
+  [2,'西窑抬梁',{block:3,ward:1},'西拱下的木梁有两道角痕。撞窑羊每回来一次，梁就矮一寸。','Brace the beam.','撑住横梁。'],
+  [3,'东窑破壁',{hit:2,strip:8},'东壁最厚的那块砖反而空心，拓瓦犰狳早在上头留了爪印。','Find the hollow brick.','找到那块空心砖。'],
+  [4,'裂碗合口',{heal:7},'陶母捡起刚摔碎的碗，趁两半还在唱同一个音把裂口合上。','Fit the pieces together.','把碎片拼起来。'],
+  [5,'撤回一砖',{jam:0.5,shield:4},'东墙刚倒，泥偶便伸手捞回一块砖。它说这样就不算拆过。','I take it back.','我收回刚才那句话。'],
+  [1,'双铲揭盖',{hit:2,ward:1},'吃灰鼹听见第二铲落地就掀盖换气。再多挖一下，灰会扑满脸。','Stop after the second scoop.','挖完第二铲就停。'],
+  [2,'留本验资',{block:4},'守财蜥查账时，窑工只肯挪一枚铜钱去补盾。余下的摊在桌上。','Check the balance.','查一查余额。'],
+  [3,'半窑反烧',{burn:2,ward:1},'窑里只剩半炉红炭时，陶母会把风门反过来，再烧一道薄釉。','Turn the vent around.','把风口转过来。']
 ]);
 
 FogArts.add('灯芯泽',[
-  [1,'挑断灯丝',-1,'armor',{hit:3,nextBurst:2},'缝灯蛛教过守灯员，灯罩再厚，也只靠一根线吊在梁上。','Cut the thread.','剪断那根线。'],
-  [2,'水面回照',-3,'after1',{block:4,nextJam:1},'先拿剑尖点一下水，再用盾接住倒影。这一招是跟照水黾学的。','Watch the reflection.','留意水里的倒影。'],
-  [3,'合剪修芯',-4,'after1',{hit:7,nextShield:1},'剪芯螳的短刃先挑起焦黑的灯花，长刃才合上。','Trim the wick.','把灯芯剪短。'],
-  [4,'留灯归岸',-6,'blocked',{heal:9,nextShield:6},'渡婆看见一盏灯完好无缺地穿过浪头，就知道该来接人了。','Leave a light on for me.','给我留盏灯。'],
-  [5,'空船候渡',-1,'slow',{delay:2,nextLight:3},'船还在等远处那盏灯，先到的那位只好陪渡婆再听一段旧事。','Hold the ferry!','让渡船等一等！'],
-  [1,'自备油瓶',-2,'four',{hit:4,nextBurst:2},'卖油狸今天真肯买三送一了。守灯员带来了第四只瓶子。','Bring your own bottle.','请自带瓶子。'],
-  [1,'隔盏牵灯',-2,'crowd',{side:4,nextLight:1},'连盏鲤衔起一截短绳。扯动眼前的纸灯，隔壁那盏也跟着晃。','Pull the cord.','拉动灯绳。'],
-  [3,'四灯一线',-6,'four',{hit:7,refund:1},'沿木廊依次点到第四盏，浮叶底下便会亮起一枚旧灯芯。','Light them in order.','按顺序把灯点亮。']
+  [1,'挑断灯丝',{hit:1,strip:4},'缝灯蛛教过守灯员，灯罩再厚，也只靠一根线吊在梁上。','Cut the thread.','剪断那根线。'],
+  [2,'水面回照',{time:0.5,ward:3},'先拿剑尖点一下水，再用盾接住倒影。这一招是跟照水黾学的。','Watch the reflection.','留意水里的倒影。'],
+  [3,'合剪修芯',{hit:4,strip:4},'剪芯螳的短刃先挑起焦黑的灯花，长刃才合上。','Trim the wick.','把灯芯剪短。'],
+  [4,'留灯归岸',{regen:2,ward:2},'渡婆看见一盏灯完好无缺地穿过浪头，就知道该来接人了。','Leave a light on for me.','给我留盏灯。'],
+  [5,'空船候渡',{jam:0.5,delay:2},'船还在等远处那盏灯，先到的那位只好陪渡婆再听一段旧事。','Hold the ferry!','让渡船等一等！'],
+  [1,'自备油瓶',{burn:1},'卖油狸今天真肯买三送一了。守灯员带来了第四只瓶子。','Bring your own bottle.','请自带瓶子。'],
+  [1,'隔盏牵灯',{hit:1,side:3},'连盏鲤衔起一截短绳。扯动眼前的纸灯，隔壁那盏也跟着晃。','Pull the cord.','拉动灯绳。'],
+  [3,'四灯一线',{hit:1,refund:1},'沿木廊依次点到第四盏，浮叶底下便会亮起一枚旧灯芯。','Light them in order.','按顺序把灯点亮。']
 ]);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜保留技能编号、栏位及原寄语，将地方招式改为单独生效，移除前置与面板扣减。
 // 署名：Codex（OpenAI）｜2026-12-25｜整合十六地招式录到 v0.12.0。
 // 署名：Codex（OpenAI）｜2026-12-25｜编写风车原、旧港、晶辉洞和灰烬炉的 32 招，配地方见闻与双语口令。
 // 署名：Codex（OpenAI）｜2026-12-25｜区分双塔引风与红帆兜风，初稿返能，校订货舱复点口令。
 FogArts.add('风车原',[
-  [1,'合镰剪穗',-2,'even',{hit:5,nextShield:2},'剪穗螳先用短镰压低草头，长镰再贴着草尖扫过去。','Cut on the second beat.','第二拍再下刀。'],
-  [1,'尾羽拨风',-2,'switch',{hit:4,delay:1.5},'报风雉的尾巴指向哪边，哪边的合唱就慢半拍。','Watch the tail feathers.','看它的尾羽。'],
-  [2,'滚帆兜风',-4,'late',{block:8,nextLight:2},'滚帆羊快撞上磨坊时才展开双角间那半幅旧帆。','Wait for the gust.','等那阵风吹来。'],
-  [2,'双塔引风',-3,'rush',{ward:6,time:1.5},'两只风套一齐指北，连磨坊门前的麦糠都吹不进来。','Point both sails north.','让两面帆都朝北。'],
-  [3,'牧鲸尾浪',-5,'blocked',{hit:8,nextJam:1.5},'驭风牧鲸擦过草海，牧人踩着它身后的浪头越过篱笆。','Ride the wake.','借着尾浪走。'],
-  [4,'帆底穿针',-5,'shield',{heal:6,nextBurst:6},'滑翔棚的裁缝习惯躲到帆下，先缝伤口，再缝破洞。','Stitch it up out of the wind.','找个背风处缝好。'],
-  [5,'反手结袖',-1,'early',{jam:2,nextShield:2},'追袖鼬跑过第一座风车，才发现两只袖口已系在一起。','Tie the sleeves together.','把两只袖子系起来。'],
-  [5,'午休鸣笛',-1.5,'pause',{jam:2.5,delay:2},'带薪风滚草刚打完卡，隔壁磨坊的午休铃就响了。','Time for a break!','该歇会儿啦！']
+  [1,'合镰剪穗',{hit:2,strip:1},'剪穗螳先用短镰压低草头，长镰再贴着草尖扫过去。','Cut on the second beat.','第二拍再下刀。'],
+  [1,'尾羽拨风',{hit:1,delay:1},'报风雉的尾巴指向哪边，哪边的合唱就慢半拍。','Watch the tail feathers.','看它的尾羽。'],
+  [2,'滚帆兜风',{block:5},'滚帆羊快撞上磨坊时才展开双角间那半幅旧帆。','Wait for the gust.','等那阵风吹来。'],
+  [2,'双塔引风',{time:1.5,ward:1},'两只风套一齐指北，连磨坊门前的麦糠都吹不进来。','Point both sails north.','让两面帆都朝北。'],
+  [3,'牧鲸尾浪',{hit:4,side:3},'驭风牧鲸擦过草海，牧人踩着它身后的浪头越过篱笆。','Ride the wake.','借着尾浪走。'],
+  [4,'帆底穿针',{heal:4,shield:4},'滑翔棚的裁缝习惯躲到帆下，先缝伤口，再缝破洞。','Stitch it up out of the wind.','找个背风处缝好。'],
+  [5,'反手结袖',{jam:1,delay:1},'追袖鼬跑过第一座风车，才发现两只袖口已系在一起。','Tie the sleeves together.','把两只袖子系起来。'],
+  [5,'午休鸣笛',{slow:1},'带薪风滚草刚打完卡，隔壁磨坊的午休铃就响了。','Time for a break!','该歇会儿啦！']
 ]);
 
 FogArts.add('旧港',[
-  [1,'敲箱查验',-2,'fresh',{hit:4,nextJam:1},'空箱蜗牛学会了屏住呼吸。可惜敲完箱门它还会敲回来。','Is this box empty?','这箱子是空的吗？'],
-  [1,'回舱复点',-3,'return',{hit:8,side:4},'理货八爪鱼从一舱数到二舱，又回一舱认出了同一根触手。','Recount the cargo in Hold One.','再点一遍一号舱的货。'],
-  [2,'当面签收',-3,'fast',{time:1,nextLight:3},'满仓把签名刻在盾面上，回执鹈鹕总算不用飞第二趟了。','Sign here, please.','请在这里签收。'],
-  [3,'凭单放货',-5,'after2',{hit:9,strip:4},'第三份正本终于到了。叼签鸥松嘴，岸吊也跟着松了钩。','Release the cargo.','放货吧。'],
-  [3,'双轨倒箱',-6,'crowd',{side:10,delay:1},'先拨东轨，再扳西轨，最后一只油桶荡过半座码头。','Swap those two containers.','把那两个集装箱换个位置。'],
-  [4,'吊带夹板',-6,'hurt',{heal:7,ward:6},'旧港的医箱里常备一截船板，正好能用废吊带捆牢。','Keep that arm still.','那条胳膊别动。'],
-  [5,'泊位顺延',-1.5,'heavy',{jam:2.5,nextBurst:5},'候泊獭又来问靠泊时间。上一艘船刚把第二只锚放下去。','The berth is still occupied.','泊位还占着呢。'],
-  [5,'退单重签',-1,'spell',{refund:1,nextShield:4},'骑缝鹈鹕盯着收货人那栏，等墨禾把漏掉的最后一个字母补齐。','Check the spelling on the bill.','核对一下单据上的拼写。']
+  [1,'敲箱查验',{hit:1,ward:2},'空箱蜗牛学会了屏住呼吸。可惜敲完箱门它还会敲回来。','Is this box empty?','这箱子是空的吗？'],
+  [1,'回舱复点',{summon:1},'理货八爪鱼从一舱数到二舱，又回一舱认出了同一根触手。','Recount the cargo in Hold One.','再点一遍一号舱的货。'],
+  [2,'当面签收',{block:2,time:1},'满仓把签名刻在盾面上，回执鹈鹕总算不用飞第二趟了。','Sign here, please.','请在这里签收。'],
+  [3,'凭单放货',{hit:6,strip:2},'第三份正本终于到了。叼签鸥松嘴，岸吊也跟着松了钩。','Release the cargo.','放货吧。'],
+  [3,'双轨倒箱',{hit:1,side:7,delay:0.5},'先拨东轨，再扳西轨，最后一只油桶荡过半座码头。','Swap those two containers.','把那两个集装箱换个位置。'],
+  [4,'吊带夹板',{heal:3,ward:5},'旧港的医箱里常备一截船板，正好能用废吊带捆牢。','Keep that arm still.','那条胳膊别动。'],
+  [5,'泊位顺延',{jam:1.5},'候泊獭又来问靠泊时间。上一艘船刚把第二只锚放下去。','The berth is still occupied.','泊位还占着呢。'],
+  [5,'退单重签',{refund:1},'骑缝鹈鹕盯着收货人那栏，等墨禾把漏掉的最后一个字母补齐。','Check the spelling on the bill.','核对一下单据上的拼写。']
 ]);
 
 FogArts.add('晶辉洞',[
-  [1,'倒刻回锋',-3,'after3',{hit:7,nextBurst:4},'倒刻螳翻过一对镜镰，刚才劈开的光从另一头折了回来。','Trace the line backwards.','沿着线反向描一遍。'],
-  [1,'紫棱牵光',-2,'two',{hit:4,nextBurst:4},'藏辉鼹留了一对光点，挑走一颗，剩下那颗便钻进刃口。','Leave one light on.','留一盏灯亮着。'],
-  [2,'照壁留影',-3,'after1',{block:5,nextLight:2},'照壁獐低头的一瞬，岩壁上还立着一双完整的晶角。','Stand behind the reflection.','站到倒影后面。'],
-  [2,'井底藏光',-4,'marked',{time:1,block:8},'采光井的工人敲停转轮，把一束长光拢在弧形镜面上。','Hold the mirror steady.','把镜子拿稳。'],
-  [3,'三棱窄光',-5,'three',{hit:7,strip:4},'青圆、金三角、紫菱重合，廊蛇的鳞片间亮起一道细缝。','Aim for the gap.','瞄准那道缝。'],
-  [3,'四面分辉',-6,'four',{hit:6,side:6},'裂谱蝠展开双翼，四面石壁上同时飞起一道白影。','Split the beam in two.','把光束分成两道。'],
-  [4,'合片补棱',-4,'pair',{heal:7,nextJam:1.5},'补棱蚌先后吐出两片薄晶，合拢时正好夹住伤口。','Fit the two pieces together.','把这两片拼起来。'],
-  [5,'关闭倒影',-1,'full',{jam:2,nextBurst:5},'低配水晶兽熄掉水里的倒影。整座洞里只剩风扇停转的声音。','Turn off reflections.','关闭倒影。']
+  [1,'倒刻回锋',{hit:2,side:1},'倒刻螳翻过一对镜镰，刚才劈开的光从另一头折了回来。','Trace the line backwards.','沿着线反向描一遍。'],
+  [1,'紫棱牵光',{ward:2,side:2},'藏辉鼹留了一对光点，挑走一颗，剩下那颗便钻进刃口。','Leave one light on.','留一盏灯亮着。'],
+  [2,'照壁留影',{block:1,time:0.5,ward:2},'照壁獐低头的一瞬，岩壁上还立着一双完整的晶角。','Stand behind the reflection.','站到倒影后面。'],
+  [2,'井底藏光',{block:1,time:1.5},'采光井的工人敲停转轮，把一束长光拢在弧形镜面上。','Hold the mirror steady.','把镜子拿稳。'],
+  [3,'三棱窄光',{hit:3,strip:6},'青圆、金三角、紫菱重合，廊蛇的鳞片间亮起一道细缝。','Aim for the gap.','瞄准那道缝。'],
+  [3,'四面分辉',{hit:4,side:4},'裂谱蝠展开双翼，四面石壁上同时飞起一道白影。','Split the beam in two.','把光束分成两道。'],
+  [4,'合片补棱',{heal:2,ward:6},'补棱蚌先后吐出两片薄晶，合拢时正好夹住伤口。','Fit the two pieces together.','把这两片拼起来。'],
+  [5,'关闭倒影',{jam:1,ward:2},'低配水晶兽熄掉水里的倒影。整座洞里只剩风扇停转的声音。','Turn off reflections.','关闭倒影。']
 ]);
 
 FogArts.add('灰烬炉',[
-  [1,'隔炉传炭',-2,'switch',{hit:5,nextLight:2},'送炭鼬把红炭拨到隔壁炉口，火星又沿着传送带跑了回来。','Pass the coal along.','把煤往下传。'],
-  [1,'趁热拔钉',-2,'blocked',{strip:4,hit:4},'铸钉犀一锤砸在盾上。铜豆顺着震颤摸到了松动的铆钉。','Pull out the loose rivet.','拔掉那颗松动的铆钉。'],
-  [2,'二格升闸',-3,'two',{block:6,nextLight:3},'压力刚到第二格，升降台带着整块铁闸顶了上来。','Stop at the second mark.','到第二道刻度就停。'],
-  [2,'冷库落锁',-4,'one',{ward:5,time:1},'炉工放掉最后一缕蒸汽，冷库门缝里立刻结了一圈霜。','Let the last of the steam out.','把最后一点蒸汽放掉。'],
-  [3,'撞开炉膛',-5,'armor',{strip:8,hit:4},'鼓炉蟾把肚皮撑得滚圆，露出了两片腹甲之间的卡扣。','Break the seal.','破开封口。'],
-  [3,'三阀齐开',-5,'variety',{hit:9,nextShield:4},'汽阀钳虫的三根管子一起尖叫，泵房屋顶升高了半尺。','Open all three valves.','打开全部三个阀门。'],
-  [4,'炭篓回温',-6,'low',{heal:9,refund:1},'拾炭貘拱开灰堆。底下那块炭还热着，够暖一双手。','Warm your hands.','暖暖手。'],
-  [5,'用回初稿',-1.5,'after1',{jam:2,refund:1},'返工火鸡批完第八份终稿，从引火纸里叼回了第一张。','Go with the first draft.','还是用初稿吧。']
+  [1,'隔炉传炭',{burn:1,side:1},'送炭鼬把红炭拨到隔壁炉口，火星又沿着传送带跑了回来。','Pass the coal along.','把煤往下传。'],
+  [1,'趁热拔钉',{hit:2,strip:2},'铸钉犀一锤砸在盾上。铜豆顺着震颤摸到了松动的铆钉。','Pull out the loose rivet.','拔掉那颗松动的铆钉。'],
+  [2,'二格升闸',{block:2,time:0.5,ward:1},'压力刚到第二格，升降台带着整块铁闸顶了上来。','Stop at the second mark.','到第二道刻度就停。'],
+  [2,'冷库落锁',{time:1,ward:2},'炉工放掉最后一缕蒸汽，冷库门缝里立刻结了一圈霜。','Let the last of the steam out.','把最后一点蒸汽放掉。'],
+  [3,'撞开炉膛',{hit:3,strip:7},'鼓炉蟾把肚皮撑得滚圆，露出了两片腹甲之间的卡扣。','Break the seal.','破开封口。'],
+  [3,'三阀齐开',{hit:3,shield:4},'汽阀钳虫的三根管子一起尖叫，泵房屋顶升高了半尺。','Open all three valves.','打开全部三个阀门。'],
+  [4,'炭篓回温',{heal:4,regen:1},'拾炭貘拱开灰堆。底下那块炭还热着，够暖一双手。','Warm your hands.','暖暖手。'],
+  [5,'用回初稿',{jam:0.5,refund:1},'返工火鸡批完第八份终稿，从引火纸里叼回了第一张。','Go with the first draft.','还是用初稿吧。']
 ]);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜保留技能编号、栏位及原寄语，将地方招式改为单独生效，移除前置与面板扣减。
 // 署名：Codex（OpenAI）｜2026-12-25｜整合十六地招式录到 v0.12.0。
 // 署名：Codex（OpenAI）｜2026-12-25｜创作雾岸前哨、沉钟港、悬帆高原、赤轨炉城的 32 招与双语见闻。世界分区取自路线提案 01。
 FogArts.add('雾岸前哨',[
-  [1,'路桩刻痕',-2,'after2',{hit:3,nextBurst:2},'趁灯罩挡住视线，岚枝在木桩背面刻下了进攻的箭头。','Look behind the post.','看看路桩背面。'],
-  [1,'回头点灯',-2,'return',{hit:6,nextShield:4},'桅灯扫过第二处反光，折回来时，第一处已亮出了爪印。','Swing the light back.','把灯转回来。'],
-  [2,'残罩迎锚',-4,'heavy',{block:9},'铁闸蟹的锚影刚好嵌进旧灯罩的缺口。阿烛说这就算瞄准了。','Watch the shadow.','盯住影子。'],
-  [2,'长夜巡灯',-4,'early',{time:4,nextLight:2},'出发前，守灯员习惯先把一整圈灯油添满。','Fill the lamp before dark.','天黑前把灯油加满。'],
-  [3,'三灯开道',-4,'three',{hit:7,nextJam:1},'三盏桅灯连成一线，雾墙后传来了值夜人的长哨。','Line up the three lights.','让三盏灯排成一线。'],
-  [3,'循哨折返',-5,'after5',{hit:8,side:5},'换岗哨一响，巡夜队就从上次漏看的岔路包了回来。','Take the old path back.','沿老路折返。'],
-  [4,'路边小灶',-6,'low',{heal:9,nextShield:4},'锅盖下压着一张字条。“粥趁热喝，盖子可以挡一下。”','Keep the lid.','锅盖留着。'],
-  [5,'换岗长哨',-1,'after1',{jam:1.5,nextBurst:4},'先在路桩上敲一下，再吹哨。叩木獾至今没学会后半句。','Knock once, then whistle.','敲一下，再吹哨。'],
+  [1,'路桩刻痕',{hit:1,strip:2,shield:1},'趁灯罩挡住视线，岚枝在木桩背面刻下了进攻的箭头。','Look behind the post.','看看路桩背面。'],
+  [1,'回头点灯',{hit:1,shield:1,side:1},'桅灯扫过第二处反光，折回来时，第一处已亮出了爪印。','Swing the light back.','把灯转回来。'],
+  [2,'残罩迎锚',{block:1,ward:4},'铁闸蟹的锚影刚好嵌进旧灯罩的缺口。阿烛说这就算瞄准了。','Watch the shadow.','盯住影子。'],
+  [2,'长夜巡灯',{time:1,burn:1},'出发前，守灯员习惯先把一整圈灯油添满。','Fill the lamp before dark.','天黑前把灯油加满。'],
+  [3,'三灯开道',{hit:3,burn:1},'三盏桅灯连成一线，雾墙后传来了值夜人的长哨。','Line up the three lights.','让三盏灯排成一线。'],
+  [3,'循哨折返',{summon:2,shield:1},'换岗哨一响，巡夜队就从上次漏看的岔路包了回来。','Take the old path back.','沿老路折返。'],
+  [4,'路边小灶',{heal:5,ward:3},'锅盖下压着一张字条。“粥趁热喝，盖子可以挡一下。”','Keep the lid.','锅盖留着。'],
+  [5,'换岗长哨',{jam:0.5,summon:1},'先在路桩上敲一下，再吹哨。叩木獾至今没学会后半句。','Knock once, then whistle.','敲一下，再吹哨。'],
 ]);
 
 FogArts.add('沉钟港',[
-  [1,'铜尺探底',-2,'one',{hit:4,nextShield:2},'水面降到最后一道铜痕，尺尖正好够到沉船的舷板。','How deep is it here?','这里水有多深？'],
-  [1,'退水凿缝',-2,'late',{strip:5,hit:2},'浪头退去的一刹，船板之间会露出一道能容下凿尖的细缝。','Drive the chisel in!','把凿子打进去！'],
-  [2,'船脊避浪',-3,'echo',{block:6,time:1.5},'第一声钟响就伏到船脊下。双钟螺总要替钟楼再敲一遍。','Stay low until the echo fades.','回声消失前别抬头。'],
-  [2,'绞盘回锁',-4,'after5',{block:7,nextLight:3},'钟索绷直的那一刻，把绞盘的摇柄横过来挡在身前。','Lock the winch.','锁住绞盘。'],
-  [3,'起舱捞货',-6,'three',{refund:1,nextShield:2},'第三盏航灯亮了。舱里还剩一节干电池和半扇舱门。','The hatch is above water.','舱口露出水面了。'],
-  [3,'放钟撞舷',-5,'marked',{hit:8,delay:1.5},'钟索一松，铜钟撞上桅杆。隔壁那只隼吓得收回了爪子。','Let the bell drop.','把钟放下去。'],
-  [4,'干舱储备',-5,'finish',{heal:7,ward:4},'潮退了一半，才够得着挂在舱梁上的药箱和救生衣。','The kit stayed dry.','药箱没进水。'],
-  [5,'钟声限速',-1,'slow',{jam:1.5,delay:2},'沉钟敲出两短一长。后面的船刚减速，前面的隼也收了翅。','Slow down in the fog.','雾中减速。'],
+  [1,'铜尺探底',{hit:1,strip:1,ward:1},'水面降到最后一道铜痕，尺尖正好够到沉船的舷板。','How deep is it here?','这里水有多深？'],
+  [1,'退水凿缝',{strip:5,shield:1},'浪头退去的一刹，船板之间会露出一道能容下凿尖的细缝。','Drive the chisel in!','把凿子打进去！'],
+  [2,'船脊避浪',{time:1.5,block:2},'第一声钟响就伏到船脊下。双钟螺总要替钟楼再敲一遍。','Stay low until the echo fades.','回声消失前别抬头。'],
+  [2,'绞盘回锁',{block:1,ward:3},'钟索绷直的那一刻，把绞盘的摇柄横过来挡在身前。','Lock the winch.','锁住绞盘。'],
+  [3,'起舱捞货',{refund:1,shield:2},'第三盏航灯亮了。舱里还剩一节干电池和半扇舱门。','The hatch is above water.','舱口露出水面了。'],
+  [3,'放钟撞舷',{hit:5,delay:1.5},'钟索一松，铜钟撞上桅杆。隔壁那只隼吓得收回了爪子。','Let the bell drop.','把钟放下去。'],
+  [4,'干舱储备',{heal:5,shield:3},'潮退了一半，才够得着挂在舱梁上的药箱和救生衣。','The kit stayed dry.','药箱没进水。'],
+  [5,'钟声限速',{jam:0.5,delay:1.5,ward:1},'沉钟敲出两短一长。后面的船刚减速，前面的隼也收了翅。','Slow down in the fog.','雾中减速。'],
 ]);
 
 FogArts.add('悬帆高原',[
-  [1,'追袖回刺',-2,'switch',{hit:3,nextJam:1},'追袖鼬松开左边的袖口，借风一转，咬上了另一件外套。','Follow the loose sleeve.','跟着那截飘起的袖子。'],
-  [1,'顺风抛钩',-1,'fast',{hit:2,side:2},'钩尖搭上冲在最前的风隼，钩尾的配重还在半空打转。','Hook the one in front.','钩住前面那只。'],
-  [2,'红帆兜风',-4,'rush',{block:7,time:1.5},'两条风带快要交叠时，撑起整面红帆，接住两股来风。','The gusts are closing in.','两股阵风快撞上了。'],
-  [2,'踩索借力',-4,'late',{block:5,nextBurst:4},'等隼爪碰到围巾再踩下绷紧的索道。接下来就看弹多高了。','Push off at the last second.','最后一刻再蹬出去。'],
-  [3,'货箱空投',-6,'shield',{hit:9,strip:5},'把挡风帆往上一掀，货箱就能翻个角，让包铁的那面先着地。','This side up.','此面朝上。'],
-  [3,'双崖牵索',-6,'crowd',{side:8,nextLight:3},'两只货篮拴在同一条索上。放下这头，另一头便撞过崖顶。','Mind the other basket.','当心另一只篮子。'],
-  [4,'帆边裹伤',-5,'after2',{heal:6,nextLight:5},'挡风帆的边角正好缠住伤手，打个结还能握稳刀。','Tie it tight.','绑紧些。'],
-  [5,'临时禁飞',-1,'fast',{jam:1.5,nextShield:3},'试风台升起了红旗。双隼里总有一只会停下来读告示。','No flying beyond this point.','前方禁飞。'],
+  [1,'追袖回刺',{hit:2,delay:0.5},'追袖鼬松开左边的袖口，借风一转，咬上了另一件外套。','Follow the loose sleeve.','跟着那截飘起的袖子。'],
+  [1,'顺风抛钩',{hit:1,strip:1,side:2},'钩尖搭上冲在最前的风隼，钩尾的配重还在半空打转。','Hook the one in front.','钩住前面那只。'],
+  [2,'红帆兜风',{time:1,block:1,ward:1},'两条风带快要交叠时，撑起整面红帆，接住两股来风。','The gusts are closing in.','两股阵风快撞上了。'],
+  [2,'踩索借力',{block:2,delay:1.5},'等隼爪碰到围巾再踩下绷紧的索道。接下来就看弹多高了。','Push off at the last second.','最后一刻再蹬出去。'],
+  [3,'货箱空投',{hit:5,strip:3},'把挡风帆往上一掀，货箱就能翻个角，让包铁的那面先着地。','This side up.','此面朝上。'],
+  [3,'双崖牵索',{side:6,shield:3},'两只货篮拴在同一条索上。放下这头，另一头便撞过崖顶。','Mind the other basket.','当心另一只篮子。'],
+  [4,'帆边裹伤',{heal:6,ward:2},'挡风帆的边角正好缠住伤手，打个结还能握稳刀。','Tie it tight.','绑紧些。'],
+  [5,'临时禁飞',{jam:1,delay:1.5},'试风台升起了红旗。双隼里总有一只会停下来读告示。','No flying beyond this point.','前方禁飞。'],
 ]);
 
 FogArts.add('赤轨炉城',[
-  [1,'双钩并车',-2,'even',{hit:5,nextBurst:3},'头一钩扣住空车，第二钩把满载红矿的车厢接上来。','Link the carts in pairs.','把矿车两两连起来。'],
-  [1,'侧线调车',-3,'after5',{side:6,nextLight:3},'冷却站鸣笛放行，最后一节煤车沿着侧轨甩向隔壁站台。','Take the side track.','走旁边的岔道。'],
-  [2,'改道铸造间',-4,'after1',{block:5,nextBurst:3},'敲过道岔就往左扳，铸造间会先送来一块还烫手的挡板。','Send it to the foundry.','把车送去铸造间。'],
-  [2,'空斗隔热',-4,'after3',{block:5,ward:4},'卸完滚烫的矿料，赶紧把空斗反扣，躲过扑来的炉灰。','Turn the empty cart over.','把空矿车翻过来。'],
-  [3,'整列进炉',-7,'full',{hit:10,side:5},'满载的矿车推着前车过了停车线。司机说他只开了第一辆。','Where are the brakes?','刹车在哪儿？'],
-  [3,'冷轨撞门',-5,'armor',{strip:8,nextShield:4},'沿冷却管冲进炉门，撞裂的封板刚好能带回来当盾。','Aim for the seam.','对准接缝。'],
-  [4,'车尾药箱',-5,'hurt',{heal:8,nextJam:1},'被甩到最后一节才发现，急救箱和紧急拉铃装在了一起。','Pull the cord for help.','拉绳呼救。'],
-  [5,'改道冷却站',-1,'after1',{jam:2,nextLight:2},'敲过道岔就往右扳，冷却喷口喷出的白汽能盖住一记敲击。','Divert the cart to the right.','把矿车改道到右边。'],
+  [1,'双钩并车',{hit:1,ward:1,side:1},'头一钩扣住空车，第二钩把满载红矿的车厢接上来。','Link the carts in pairs.','把矿车两两连起来。'],
+  [1,'侧线调车',{shield:1,side:2,delay:0.5},'冷却站鸣笛放行，最后一节煤车沿着侧轨甩向隔壁站台。','Take the side track.','走旁边的岔道。'],
+  [2,'改道铸造间',{block:1,burn:1},'敲过道岔就往左扳，铸造间会先送来一块还烫手的挡板。','Send it to the foundry.','把车送去铸造间。'],
+  [2,'空斗隔热',{ward:4},'卸完滚烫的矿料，赶紧把空斗反扣，躲过扑来的炉灰。','Turn the empty cart over.','把空矿车翻过来。'],
+  [3,'整列进炉',{hit:5,side:3},'满载的矿车推着前车过了停车线。司机说他只开了第一辆。','Where are the brakes?','刹车在哪儿？'],
+  [3,'冷轨撞门',{strip:5,shield:5},'沿冷却管冲进炉门，撞裂的封板刚好能带回来当盾。','Aim for the seam.','对准接缝。'],
+  [4,'车尾药箱',{heal:3,slow:1},'被甩到最后一节才发现，急救箱和紧急拉铃装在了一起。','Pull the cord for help.','拉绳呼救。'],
+  [5,'改道冷却站',{ward:4,delay:1},'敲过道岔就往右扳，冷却喷口喷出的白汽能盖住一记敲击。','Divert the cart to the right.','把矿车改道到右边。'],
 ]);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜保留技能编号、栏位及原寄语，将地方招式改为单独生效，移除前置与面板扣减。
 // 署名：Codex（OpenAI）｜2026-12-25｜整合十六地招式录到 v0.12.0。
 // 署名：Codex（OpenAI）｜2026-12-25｜创作晶脊矿庭、长夜灯市、倒悬钟庭、鲸眠雾海的 32 招与双语见闻。世界分区取自路线提案 01。
 FogArts.add('晶脊矿庭',[
-  [1,'描棱留影',-2,'first',{nextLight:4,nextShield:3},'描棱盲鳗游过砂地，只画一遍轮廓。铜豆赶紧把纸覆上去。','Trace the outline.','沿着轮廓描一遍。'],
-  [1,'同痕拓缝',-2,'same',{strip:6,hit:1},'第一道刻痕留下白粉。下一凿落在同一处，整块晶壳就松了。','Hit the same spot.','打在同一个地方。'],
-  [2,'叠镜校光',-3,'streak',{block:5,nextJam:0.5},'两行刻字一一对上，水面和岩壁之间就会多出一道镜墙。','Line up the letters.','把字母对齐。'],
-  [3,'透壁一线',-4,'bare',{hit:5,nextLight:2},'趁光脉前没有遮挡，把镜片稍稍倾斜，出口会亮成一道白线。','Tilt the mirror slightly.','稍微倾斜镜子。'],
-  [4,'压片止血',-4,'always',{ward:5},'医师把一半绷带换成两块薄晶片。伤口包好后，外头还多了一层硬壳。','Keep the pressure on.','按住别松手。'],
-  [4,'暗室取药',-5,'spell',{heal:9,nextBurst:6},'镜后室的药柜认字。墨禾补齐药名，隔壁的火药柜也弹开了。','Spell it out for me.','给我拼出来。'],
-  [5,'反写门牌',-1,'open',{jam:2.5,nextLight:3},'开战前先把门牌反着挂。倒刻螳进门时总要退回去看一眼。','Read it backwards.','倒过来读。'],
-  [5,'镜内封门',-1.5,'armor',{nextBurst:6,ward:3},'把光打进厚甲的倒影，合拢镜框，留一线光给下一发。','Trap the light inside.','把光困在里面。'],
+  [1,'描棱留影',{shield:3},'描棱盲鳗游过砂地，只画一遍轮廓。铜豆赶紧把纸覆上去。','Trace the outline.','沿着轮廓描一遍。'],
+  [1,'同痕拓缝',{strip:3,ward:1},'第一道刻痕留下白粉。下一凿落在同一处，整块晶壳就松了。','Hit the same spot.','打在同一个地方。'],
+  [2,'叠镜校光',{block:3,delay:1},'两行刻字一一对上，水面和岩壁之间就会多出一道镜墙。','Line up the letters.','把字母对齐。'],
+  [3,'透壁一线',{hit:6,strip:1},'趁光脉前没有遮挡，把镜片稍稍倾斜，出口会亮成一道白线。','Tilt the mirror slightly.','稍微倾斜镜子。'],
+  [4,'压片止血',{shield:5,ward:4},'医师把一半绷带换成两块薄晶片。伤口包好后，外头还多了一层硬壳。','Keep the pressure on.','按住别松手。'],
+  [4,'暗室取药',{heal:5,burn:1},'镜后室的药柜认字。墨禾补齐药名，隔壁的火药柜也弹开了。','Spell it out for me.','给我拼出来。'],
+  [5,'反写门牌',{jam:1,delay:0.5,shield:1},'开战前先把门牌反着挂。倒刻螳进门时总要退回去看一眼。','Read it backwards.','倒过来读。'],
+  [5,'镜内封门',{shield:6},'把光打进厚甲的倒影，合拢镜框，留一线光给下一发。','Trap the light inside.','把光困在里面。'],
 ]);
 
 FogArts.add('长夜灯市',[
-  [1,'敲舷问价',-2,'open',{nextJam:1.5,nextShield:3},'夜市第一笔买卖得从敲船舷开始，惊醒船夫也惊醒了看灯的猫。','How much for a crossing?','过河要多少钱？'],
-  [2,'渡灯候针',-4,'first',{ward:8,time:0.5},'守夜人第一次举灯，水里那根长针先刺破了自己的倒影。','Watch the long hand.','看好那根长针。'],
-  [3,'卸货开市',-6,'after4',{hit:10,refund:1},'药包刚拆，货船就把压舱的铁秤卸了下来。秤盘里还躺着一枚灯芯。','Unload the scales first.','先把秤卸下来。'],
-  [3,'一灯独照',-4,'solo',{hit:5,nextJam:1},'水上只剩一道船影，整条灯街的倒影都拐进了它的船舱。','Only one boat remains.','只剩下一条船了。'],
-  [4,'挂灯货船',-6,'always',{nextBurst:6,nextLight:3},'渡灯挂给货船。船掌柜留下半包药，拿另一半换来了两件趁手的家伙。','Trade the rest for tools.','把剩下的换成工具。'],
-  [4,'挂灯渡船',-6,'always',{nextShield:4,ward:5},'渡灯挂给摆渡人。他分走半包药，把自己的蓑衣和斗笠留给了你。','Keep the raincoat and hat.','蓑衣和斗笠你留着。'],
-  [5,'写名留客',-1.5,'after4',{jam:2,refund:1},'药铺掌柜递来一本账簿。刚写下名字，已经划走的船又退回来找零。','You forgot your change!','你忘拿找零了！'],
-  [5,'末班撑渡',-1,'solo',{jam:0.5,ward:4},'只剩最后一位客人，渡婆才肯把长篙横在船头，替他拦一道浪。','Last ferry of the night!','今晚最后一班渡船！'],
+  [1,'敲舷问价',{hit:1,delay:0.5,ward:1},'夜市第一笔买卖得从敲船舷开始，惊醒船夫也惊醒了看灯的猫。','How much for a crossing?','过河要多少钱？'],
+  [2,'渡灯候针',{time:0.5,ward:4},'守夜人第一次举灯，水里那根长针先刺破了自己的倒影。','Watch the long hand.','看好那根长针。'],
+  [3,'卸货开市',{hit:2,refund:1},'药包刚拆，货船就把压舱的铁秤卸了下来。秤盘里还躺着一枚灯芯。','Unload the scales first.','先把秤卸下来。'],
+  [3,'一灯独照',{hit:7},'水上只剩一道船影，整条灯街的倒影都拐进了它的船舱。','Only one boat remains.','只剩下一条船了。'],
+  [4,'挂灯货船',{summon:2,heal:1},'渡灯挂给货船。船掌柜留下半包药，拿另一半换来了两件趁手的家伙。','Trade the rest for tools.','把剩下的换成工具。'],
+  [4,'挂灯渡船',{shield:6,ward:3},'渡灯挂给摆渡人。他分走半包药，把自己的蓑衣和斗笠留给了你。','Keep the raincoat and hat.','蓑衣和斗笠你留着。'],
+  [5,'写名留客',{ward:1,refund:1},'药铺掌柜递来一本账簿。刚写下名字，已经划走的船又退回来找零。','You forgot your change!','你忘拿找零了！'],
+  [5,'末班撑渡',{jam:0.5,ward:4},'只剩最后一位客人，渡婆才肯把长篙横在船头，替他拦一道浪。','Last ferry of the night!','今晚最后一班渡船！'],
 ]);
 
 FogArts.add('倒悬钟庭',[
-  [1,'短针抢拍',-2,'pause',{hit:3,nextJam:1},'短针在两声滴答之间横扫过来，正好赶在翻开下一页之前。','No time to turn the page.','来不及翻页了。'],
-  [2,'提前报时',-4,'pair',{time:2,block:5},'报时器抢了两拍。守卫还没看清钟面，城门已经合上了。','Two beats ahead.','快了两拍。'],
-  [2,'再上一弦',-3,'again',{block:5,ward:2},'第一次转钥匙只听见发条咬合。再拧，表壳才翻出第二层。','Wind it up again.','再上一次发条。'],
-  [3,'长针摆锤',-4,'odd',{hit:8,nextShield:2},'钟锤向外摆时擦出火星，摆回时却只够把倒挂的钟匠摇醒。','Strike on the outward swing.','往外摆的时候出手。'],
-  [4,'药车早班',-4,'early',{heal:5,nextLight:3},'左表把药车往前拨了一站。车夫赶着出门，连开箱刀也忘了收。','The cart is early.','车来早了。'],
-  [4,'药车晚班',-5,'late',{heal:6,ward:5},'药车在钟摆落下前赶到，车夫把药箱塞过来，顺手关上了厚车门。','Just in time!','刚好赶上！'],
-  [5,'拨慢一拍',-1,'beat',{jam:2,delay:1.5},'听清一声滴答再压住擒纵轮，墙上那对小表盘会各自顿一下。','Wait for one tick.','等一声滴答。'],
-  [5,'长短易位',-1.5,'fast',{jam:3,nextLight:2},'给走得快的那只表坠上砝码。两根针靠得够近，就能换个先后。','Slow the faster clock down.','把走得快的钟调慢些。'],
+  [1,'短针抢拍',{hit:1,delay:0.5,side:1},'短针在两声滴答之间横扫过来，正好赶在翻开下一页之前。','No time to turn the page.','来不及翻页了。'],
+  [2,'提前报时',{time:2,ward:1},'报时器抢了两拍。守卫还没看清钟面，城门已经合上了。','Two beats ahead.','快了两拍。'],
+  [2,'再上一弦',{block:2,ward:3},'第一次转钥匙只听见发条咬合。再拧，表壳才翻出第二层。','Wind it up again.','再上一次发条。'],
+  [3,'长针摆锤',{hit:4,shield:3},'钟锤向外摆时擦出火星，摆回时却只够把倒挂的钟匠摇醒。','Strike on the outward swing.','往外摆的时候出手。'],
+  [4,'药车早班',{heal:6,shield:2},'左表把药车往前拨了一站。车夫赶着出门，连开箱刀也忘了收。','The cart is early.','车来早了。'],
+  [4,'药车晚班',{heal:3,shield:5},'药车在钟摆落下前赶到，车夫把药箱塞过来，顺手关上了厚车门。','Just in time!','刚好赶上！'],
+  [5,'拨慢一拍',{jam:1,delay:1,ward:1},'听清一声滴答再压住擒纵轮，墙上那对小表盘会各自顿一下。','Wait for one tick.','等一声滴答。'],
+  [5,'长短易位',{jam:1.5,delay:0.5},'给走得快的那只表坠上砝码。两根针靠得够近，就能换个先后。','Slow the faster clock down.','把走得快的钟调慢些。'],
 ]);
 
 FogArts.add('鲸眠雾海',[
-  [1,'旧镜剖鳞',-3,'armor',{strip:8,nextBurst:2},'鲸背上那面落灰的旧镜还合得拢。擦去盐霜，封板的接缝又亮了。','Wipe the salt off the glass.','擦掉镜面上的盐。'],
-  [2,'残帆背浪',-4,'finish',{ward:6,time:1},'鲸翻身露出半边脊背，崖顶那幅破红帆又兜住了落锚掀起的浪。','Shelter behind the sail.','躲到帆后面。'],
-  [3,'雾里冷车',-6,'again',{strip:8,hit:10},'第一车冲进海里。第二次听见车铃时，冷却车已从鲸背冲上了炉门。','Here comes another cart!','又来了一辆车！'],
-  [3,'归航终响',-6,'variety',{hit:11,nextJam:1.5},'三处旧地标的倒影在水上拼成了航线。尽头是一根磨白的钟绳。','Ring the bell for home.','敲响归航钟。'],
-  [4,'不灭渡灯',-6,'finish',{heal:12},'鲸潜下一半，岸边已经看不见了。借出去的那盏灯还在水下等你。','The light is still on.','灯还亮着。'],
-  [4,'重描海图',-7,'variety',{nextBurst:9,refund:1},'三段旧航迹缺了最后一笔。把药箱里的荧光粉洒上去，哨站便亮了。','Mark the way home.','标出回家的路。'],
-  [5,'贝壳旧钟',-1.5,'finish',{jam:3.5,nextShield:3},'锚链第二次从雾里滑出，沉钟港的旧钟响了，壳屑落满盾面。','Listen for the anchor chain.','留心听锚链的声音。'],
-  [5,'怀表回拨',-1.5,'again',{jam:3,nextJam:0.5},'倒走的怀表第一次报时，指针停在昨天。再按一下，它开始归还借走的时间。','I want my time back.','把我的时间还给我。'],
+  [1,'旧镜剖鳞',{strip:4,shield:2},'鲸背上那面落灰的旧镜还合得拢。擦去盐霜，封板的接缝又亮了。','Wipe the salt off the glass.','擦掉镜面上的盐。'],
+  [2,'残帆背浪',{block:1,time:1,ward:2},'鲸翻身露出半边脊背，崖顶那幅破红帆又兜住了落锚掀起的浪。','Shelter behind the sail.','躲到帆后面。'],
+  [3,'雾里冷车',{strip:7,shield:3},'第一车冲进海里。第二次听见车铃时，冷却车已从鲸背冲上了炉门。','Here comes another cart!','又来了一辆车！'],
+  [3,'归航终响',{hit:3,slow:1},'三处旧地标的倒影在水上拼成了航线。尽头是一根磨白的钟绳。','Ring the bell for home.','敲响归航钟。'],
+  [4,'不灭渡灯',{regen:3},'鲸潜下一半，岸边已经看不见了。借出去的那盏灯还在水下等你。','The light is still on.','灯还亮着。'],
+  [4,'重描海图',{heal:1,refund:1},'三段旧航迹缺了最后一笔。把药箱里的荧光粉洒上去，哨站便亮了。','Mark the way home.','标出回家的路。'],
+  [5,'贝壳旧钟',{jam:1,shield:3},'锚链第二次从雾里滑出，沉钟港的旧钟响了，壳屑落满盾面。','Listen for the anchor chain.','留心听锚链的声音。'],
+  [5,'怀表回拨',{jam:1.5,ward:1},'倒走的怀表第一次报时，指针停在昨天。再按一下，它开始归还借走的时间。','I want my time back.','把我的时间还给我。'],
 ]);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜保留技能编号、栏位及原寄语，将十六地秘传改为单独生效，移除前置与面板扣减。
 // 署名：Codex（OpenAI）｜2026-12-25｜整合十六地招式录到 v0.12.0。
 // 署名：Codex（OpenAI）｜2026-12-25｜十六地各一招秘传，独立计算时序、往返、分支与留存。
-(function(A){
-'use strict';
-const seal=(...args)=>A.add(args[0],[args.slice(1,-1)],args.at(-1));
-const proc=(fx,hint='',on=true)=>({fx,hint,on});
-const last=(a,n)=>a.seq.slice(-n).join('');
-seal('雨杉林',1,'叩杉问路',-2,'先轻击再举盾，第三拍用此招','本击 +10 伤，再为下次截频加 1 秒',
- '林里有问路的规矩。先敲树干，再敲盾面，听见脚底答话，才敢敲第三声。','Knock, block, knock.','敲一下，挡一下，再敲一下。',
- ({a})=>proc({hit:10,nextJam:1},last(a,2)==='12'?'第三拍':last(a,1)==='1'?'接 F2':'先用 F1',last(a,2)==='12'));
-seal('盐潮滩',5,'退潮拾贝',-1,'截频时拴住目标','它下次伤害招落下后，下一次轻击 +6。只拴最近的目标',
- '退潮后沿红绳摸过去。绳头要是自己在动，今天这顿就归它吃。','Pull when the tide turns.','转潮时再拉。',
- ()=>proc({ripple:true},'系潮绳'));
-seal('赤陶坡',3,'一窑两烧',-4,'按本招实际花费选窑','花 3 点走西窑，下一记敌方攻击穿盾后减伤 7。花 4 或 5 点走东窑，先削 6 甲并加 6 伤',
- '西边出来的是砖，东边出来的是炸开的砖。老师傅两边都按成品收钱。','Which kiln is hotter?','哪座窑更热？',
- ({used})=>used===3?proc({ward:7},'西窑'):proc({strip:6,hit:6},'东窑',used>=4));
-seal('灯芯泽',2,'环灯守夜',-4,'举盾前看最近三次出招','每种不同的技能栏加 2 盾值。三种齐全时，盾再延长 2 秒',
- '守灯人每走一盏就换只手提灯。一圈走完，最后一盏在水里。','Keep all four lamps lit.','让四盏灯都亮着。',
- ({a})=>{const n=new Set(a.seq.slice(-3)).size;return proc({block:n*2,time:n===3?2:0},n+'/3 盏',n>0)});
-seal('风车原',2,'风向倒转',-4,'本面盾首次挡住伤害时','向出手者反击，伤害等于这次格挡量，最多 7 点。护盾消失时作废',
- '磨坊主试着把风叶装反了。从那天起，门口再也不用扫雪。','Turn the blades around.','把叶片反过来。',
- ()=>proc({reflect:7},'首挡反击'));
-seal('旧港',1,'一式三联',-2,'每三次轻击结一票，前两击各留一联','第三击若三联同一目标则 +10 伤，否则分击 8 并加 3 伤。其他招不打断',
- '满仓拿三份正本换一箱鱼。鸥给三份都盖了爪印，只认一箱。','Three originals, one delivery.','三份正本，只交一次货。',
- ({a,b})=>{const n=a.counts[0]%3+1,same=a.cargo?.length===2&&a.cargo.every(i=>b.target===i);
-   return n===3?proc(same?{unload:true,hit:10}:{unload:true,side:8,hit:3},same?'同票放货':'分舱'):
-     proc({store:[...(a.cargo||[]),b.target]},'第 '+n+' 联')});
-seal('晶辉洞',3,'逆谱开镜',-4,'过载前的两招恰为轻击、盾或反向顺序','F1→F2 后先削 8 甲并加 4 伤。F2→F1 后加 9 伤并为下一面盾加 3',
- '青光入镜，金光出镜。翻转镜片，采光井底竟多了一条路。','Reverse the order.','把顺序反过来。',
- ({a})=>last(a,2)==='12'?proc({strip:8,hit:4},'正谱'):proc({hit:9,nextShield:3},'倒谱',last(a,2)==='21'));
-seal('灰烬炉',1,'阀下余温',-2,'上一招施放后未答题，立刻轻击','上一招每实耗 1 充能，本击加 2 伤，最高 +8。上次花费至少 3 点时，下次盾再加 3',
- '炉工的扳手柄上刻着两行字。第一行说趁热，第二行说别徒手。','Strike while it’s hot.','趁热打铁。',
- ({a,b})=>{const n=a.history.at(-1)?.used||0;return proc({hit:Math.min(8,2*n),nextShield:n>=3?3:0},'余温 '+n,b.n===a.n&&n>0)});
-seal('雾岸前哨',1,'灯塔复扫',-2,'每次轻击核对上一次攻击','同一目标已经换招，或攻击目标按甲→乙→甲折返时，伤害 +7，下一面盾 +2',
- '灯扫得不快，却从不漏掉同一条小路上的第二排脚印。','Sweep the path again.','再扫一遍小路。',
- ({a,e,b})=>{const back=a.hits.at(-2)===b.target&&a.hits.at(-1)!==b.target;
-   return proc({hit:7,nextShield:2},back?'折返':'换招',back||a.hits.at(-1)===b.target&&a.hitTurn!==e.turn)});
-seal('沉钟港',5,'绞盘择潮',-1,'截频时看目标护甲','有甲则把最多 8 点可拆护甲留给下一面盾。无甲则敲钟，使另一敌人推迟 2.5 秒（每战共两次）',
- '绞盘只够转一回。往上拉起一片舱板，往下就能听见那口钟。','Raise the hatch or ring the bell?','拉起舱盖，还是敲钟？',
- ({e,kit,other,a})=>e.armor?proc({nextShield:Math.min(8,e.armor,kit.jamCap??Infinity)},'起舱'):proc({delay:2.5},'放钟',!!other&&a.delays<2));
-seal('悬帆高原',1,'红旗换道',-2,'攻击即将先出手的敌人，另一敌人比它慢至少 1 秒','两者若都存活，交换剩余读条。每战最多两次，余响期间不可换道',
- '两只货篮迎面相遇。拉错了绳，迟到的那只反倒先下班了。','Switch landing spots.','交换落点。',
- ({a,e,other})=>proc({swap:true},'换道 '+(a.swaps||0)+'/2',!!other&&other.left-e.left>=1&&!(e.intent.ring>1||other.intent.ring>1)&&(a.swaps||0)<2));
-seal('赤轨炉城',3,'双轨岔口',-5,'最近两招实耗合计至少 2 点','合计是偶数，下一面盾 +8 并加 3 伤。奇数则本击 +9 伤并分击 4',
- '司炉工从来不数车，只数经过道岔的那几声咔嗒。','Count the clicks.','数一数咔嗒声。',
- ({a})=>{const n=a.history.slice(-2).reduce((sum,h)=>sum+h.used,0);return proc(n%2?{hit:9,side:4}:{nextShield:8,hit:3},'合计 '+n,n>=2&&a.history.length>=2)});
-seal('晶脊矿庭',2,'镜后半身',-3,'盾前一招是攻击','投出上一击面板伤害的一半作为额外护盾，向下取整，最多 8 点。若那一击换了目标，护盾再延长 1 秒',
- '洞壁缺了一半，镜子里却严丝合缝。矿工从此把镜片当作随身的墙。','Match the missing half.','把缺的一半拼上。',
- ({a})=>{const h=a.history.at(-1);return proc({block:Math.min(8,Math.floor((h?.amount||0)/2)),time:a.hits.length>1&&a.hits[0]!==a.hits[1]?1:0},'映出上一击',[1,3].includes(h?.k))});
-seal('长夜灯市',4,'两岸分灯',-6,'施放后把一盏渡灯留在对岸','接下来两次答对各回复 5 生命，错答不消耗。重复施放刷新，战后熄灭',
- '渡婆把灯芯分成两截。她说人可以先过河，光会跟上来。','Leave a light across the river.','在河对岸留一盏灯。',
- ()=>proc({regen:[5,5]},'后续 5 × 2'));
-seal('倒悬钟庭',5,'迟到的秒针',-1.5,'截频只拨快表，给目标挂一枚迟针','该目标下一招起手时读条增加 3 秒。余响不算新招，换目标施放会转移迟针',
- '报时人从来不迟到。迟的是第二声。','The next chime will be late.','下一声钟会晚一些。',
- ()=>proc({future:true},'下一招 +3s'));
-seal('鲸眠雾海',3,'鲸背拾遗',-5,'回放最近三次出招，每类记一次','有轻击则加 5 伤，有盾则下次盾 +5，有截频则下次截频 +1.5 秒，有急救则返 1 充能（每战共一次）',
- '鲸一翻身，旧门、断帆和长街上的灯同时掉进海里。你认出了自己的脚印。','What did you bring back?','你带回了什么？',
- ({a})=>{const h=new Set(a.seq.slice(-3)),fx={};if(h.has(1))fx.hit=5;if(h.has(2))fx.nextShield=5;if(h.has(5))fx.nextJam=1.5;if(h.has(4))fx.refund=1;
-   return proc(fx,'回放 '+Object.keys(fx).length+' 类',!!Object.keys(fx).length)});
-})(FogArts);
 
+FogArts.add('雨杉林',[
+  [1,'叩杉问路',{hit:2,shield:2},'林里有问路的规矩。先敲树干，再敲盾面，听见脚底答话，才敢敲第三声。','Knock, block, knock.','敲一下，挡一下，再敲一下。']
+]);
+
+FogArts.add('盐潮滩',[
+  [5,'退潮拾贝',{shield:5,summon:1},'退潮后沿红绳摸过去。绳头要是自己在动，今天这顿就归它吃。','Pull when the tide turns.','转潮时再拉。']
+]);
+
+FogArts.add('赤陶坡',[
+  [3,'一窑两烧',{strip:5,burn:2},'西边出来的是砖，东边出来的是炸开的砖。老师傅两边都按成品收钱。','Which kiln is hotter?','哪座窑更热？']
+]);
+
+FogArts.add('灯芯泽',[
+  [2,'环灯守夜',{block:4,time:1},'守灯人每走一盏就换只手提灯。一圈走完，最后一盏在水里。','Keep all four lamps lit.','让四盏灯都亮着。']
+]);
+
+FogArts.add('风车原',[
+  [2,'风向倒转',{time:1,summon:1},'磨坊主试着把风叶装反了。从那天起，门口再也不用扫雪。','Turn the blades around.','把叶片反过来。']
+]);
+
+FogArts.add('旧港',[
+  [1,'一式三联',{hit:1,summon:1},'满仓拿三份正本换一箱鱼。鸥给三份都盖了爪印，只认一箱。','Three originals, one delivery.','三份正本，只交一次货。']
+]);
+
+FogArts.add('晶辉洞',[
+  [3,'逆谱开镜',{hit:4,strip:3,side:4},'青光入镜，金光出镜。翻转镜片，采光井底竟多了一条路。','Reverse the order.','把顺序反过来。']
+]);
+
+FogArts.add('灰烬炉',[
+  [1,'阀下余温',{hit:1,burn:1},'炉工的扳手柄上刻着两行字。第一行说趁热，第二行说别徒手。','Strike while it’s hot.','趁热打铁。']
+]);
+
+FogArts.add('雾岸前哨',[
+  [1,'灯塔复扫',{hit:2,side:2},'灯扫得不快，却从不漏掉同一条小路上的第二排脚印。','Sweep the path again.','再扫一遍小路。']
+]);
+
+FogArts.add('沉钟港',[
+  [5,'绞盘择潮',{shield:6,delay:1.5},'绞盘只够转一回。往上拉起一片舱板，往下就能听见那口钟。','Raise the hatch or ring the bell?','拉起舱盖，还是敲钟？']
+]);
+
+FogArts.add('悬帆高原',[
+  [1,'红旗换道',{hit:1,side:2,delay:1},'两只货篮迎面相遇。拉错了绳，迟到的那只反倒先下班了。','Switch landing spots.','交换落点。']
+]);
+
+FogArts.add('赤轨炉城',[
+  [3,'双轨岔口',{hit:3,side:4,shield:4},'司炉工从来不数车，只数经过道岔的那几声咔嗒。','Count the clicks.','数一数咔嗒声。']
+]);
+
+FogArts.add('晶脊矿庭',[
+  [2,'镜后半身',{block:3,time:1,ward:1},'洞壁缺了一半，镜子里却严丝合缝。矿工从此把镜片当作随身的墙。','Match the missing half.','把缺的一半拼上。']
+]);
+
+FogArts.add('长夜灯市',[
+  [4,'两岸分灯',{heal:4,regen:2},'渡婆把灯芯分成两截。她说人可以先过河，光会跟上来。','Leave a light across the river.','在河对岸留一盏灯。']
+]);
+
+FogArts.add('倒悬钟庭',[
+  [5,'迟到的秒针',{jam:2},'报时人从来不迟到。迟的是第二声。','The next chime will be late.','下一声钟会晚一些。']
+]);
+
+FogArts.add('鲸眠雾海',[
+  [3,'鲸背拾遗',{hit:3,shield:4,summon:1},'鲸一翻身，旧门、断帆和长街上的灯同时掉进海里。你认出了自己的脚印。','What did you bring back?','你带回了什么？']
+]);
+
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜把首领秘技的跨栏奖励改为随本招落地的直伤、灼烧和法盾。
 // 署名：Codex（OpenAI）｜2026-12-25｜五道闸各三卷首领秘技。预览与实战使用同一份招式效果。
 (function(A){
 'use strict';
@@ -543,23 +539,23 @@ seal('hawks','X2-1',1,'双翼掠阵','挥出轻击时','本击 +3 伤并分击�
  '风隼从不争抢猎物。一只掠过水面，另一只飞进它的倒影。',
  'Two wings cast a single shadow.','双翼投下一道影子。',
  ({other})=>other?proc({hit:3,side:6},'双翼分击'):proc({hit:6},'孤隼'));
-seal('hawks','X2-2',3,'裂空俯冲','施放过载时','本击 +12 伤，另分击一敌 12 伤。下次轻击 +6 伤',
+seal('hawks','X2-2',3,'裂空俯冲','施放过载时','本击 +16 伤，另分击一敌 12 伤',
  '山路上有两道平行的长沟。领航员说它们是风隼收翅太晚留下的。',
  'Fold your wings before you dive.','俯冲前收拢双翼。',
- ()=>proc({hit:12,side:12,nextLight:6},'俯冲接轻击'));
-seal('hawks','X2-3',5,'逆风长啸','截频时','额外推迟目标 2 秒，另推迟最早出招的旁敌 3 秒（每战最多两次）。下次轻击 +5 伤',
+ ()=>proc({hit:16,side:12},'双翼俯冲'));
+seal('hawks','X2-3',5,'逆风长啸','截频时','额外推迟目标 2 秒，另推迟最早出招的旁敌 3 秒（每战最多两次）。同时获得 5 点法盾，持续 4 秒',
  '两声隼鸣隔着峡谷撞在一起，桅杆上的风旗全都垂了下来。',
  'The cry stops the wind.','长啸让风停了下来。',
- ()=>proc({jam:2,delay:3,nextLight:5},'逆风'));
+ ()=>proc({jam:2,delay:3,shield:5},'逆风'));
 
-seal('furnaceLord','X3-1',2,'封窑铸垒','举盾时','盾值 +8，护盾延长 1.5 秒，下次过载 +8 伤',
+seal('furnaceLord','X3-1',2,'封窑铸垒','举盾时','盾值 +8，护盾延长 1.5 秒，使目标每秒灼伤 2 点，持续 3 秒',
  '守卫封窑时从不熄火，下一锤的力气就藏在窑门后面。',
  'Seal the kiln to hold in the heat.','封住窑口，留住热量。',
- ()=>proc({block:8,time:1.5,nextBurst:8},'蓄热'));
-seal('furnaceLord','X3-2',3,'熔心坠锤','施放过载时','每消耗 1 充能多造成 5 伤，并为下次举盾增加 6 盾值',
+ ()=>proc({block:8,time:1.5,burn:2},'蓄热'));
+seal('furnaceLord','X3-2',3,'熔心坠锤','施放过载时','每消耗 1 充能多造成 5 伤，并获得 6 点法盾，持续 4 秒',
  '铁锤落下那一瞬，炉工看清了锤底的纹样。那是他昨天打的盾。',
  'Each spark makes the hammer heavier.','每颗火星都让铁锤更重。',
- ({used})=>proc({hit:used*5,nextShield:6},'熔心 +'+used*5));
+ ({used})=>proc({hit:used*5,shield:6},'熔心 +'+used*5));
 seal('furnaceLord','X3-3',4,'炉火续命','急救时','本次多回复 6 生命，随后三次答对各再回复 5 生命',
  '炉边常备三块暖砖。第一块捂手，第二块暖脚，最后一块留给夜班。',
  'The fire lasts through the night.','炉火整夜不熄。',
@@ -569,34 +565,645 @@ seal('clockmaker','X4-1',1,'短针追刻','挥出轻击时','本击 +4 伤。目
  '钟匠说短针从来没有走慢过。它只是喜欢等人快迟到了才跑。',
  'Strike before the bell rings.','在钟响前出手。',
  ({e})=>e.left<=3?proc({hit:9},'抢拍'):proc({hit:4},'正拍'));
-seal('clockmaker','X4-2',4,'逆拨一刻','急救时','本次多回复 12 生命，返还 1 充能（每战共一次），下次护盾 +6',
+seal('clockmaker','X4-2',4,'逆拨一刻','急救时','本次多回复 12 生命，返还 1 充能（每战共一次），获得 6 点法盾，持续 4 秒',
  '钟匠只肯倒拨一刻。再早一些，他还不认识来求医的人。',
  'Turn the clock back fifteen minutes.','把时钟往回拨十五分钟。',
- ()=>proc({heal:12,refund:1,nextShield:6},'逆拨'));
+ ()=>proc({heal:12,refund:1,shield:6},'逆拨'));
 seal('clockmaker','X4-3',5,'双针停摆','截频时','目标当前出招额外推迟 3 秒，下一招再推迟 3 秒。仅追踪最近截频的目标',
  '他先拔下短针，又摘走长针。走廊尽头的脚步声停了两次。',
  'Both hands of the clock stand still.','钟上的两根指针都停了。',
  ()=>proc({jam:3,future:true},'两招延时'));
 
-seal('whale','X5-1',1,'吞雾回声','挥出轻击时','本击 +5 伤。每第三次轻击改为 +12 伤，并为下次举盾增加 5 盾值',
+seal('whale','X5-1',1,'吞雾回声','挥出轻击时','本击 +5 伤。每第三次轻击改为 +12 伤，并获得 5 点法盾，持续 4 秒',
  '海雾把鲸歌吞下两遍，第三遍，整座港口都跟着它唱。',
  'The third call wakes the harbor.','第三声长鸣唤醒了港口。',
- ({a})=>a.counts[0]%3===2?proc({hit:12,nextShield:5},'鲸歌'):proc({hit:5},'回声 '+(a.counts[0]%3+1)+'/3'));
+ ({a})=>a.counts[0]%3===2?proc({hit:12,shield:5},'鲸歌'):proc({hit:5},'回声 '+(a.counts[0]%3+1)+'/3'));
 seal('whale','X5-2',2,'鲸背浮城','举盾时','盾值 +10，护盾延长 2 秒，下次敌方攻击穿盾后减伤 6',
  '海图上的岛屿每年向北挪一点。岛上的居民说，冬天它还会潜水。',
  'The island rises with every breath.','岛屿随着每一次呼吸浮起。',
  ()=>proc({block:10,time:2,ward:6},'浮城庇护'));
-seal('whale','X5-3',5,'雾海长眠','截频时','目标额外推迟 4 秒，下次轻击 +8 伤。首次成功返还 1 充能（每战共一次）',
+seal('whale','X5-3',5,'雾海长眠','截频时','目标额外推迟 4 秒，召唤雾鲸每 2 秒追击 3 伤，共 3 次。首次成功返还 1 充能（每战共一次）',
  '船长教我听鲸的呼吸。吸气的时候划桨，呼气的时候把雾当作帆。',
  'Row while the whale sleeps.','趁鲸沉睡时划桨。',
- ()=>proc({jam:4,nextLight:8,refund:1},'长眠'));
+ ()=>proc({jam:4,summon:3,refund:1},'长眠'));
 })(typeof window==='undefined'?globalThis.FogArts:window.FogArts);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜按实际余甲、存活旁敌、缺血和减伤生成预览，施法上报实击目标并拒绝旧请求。
+// 署名：Codex（OpenAI）｜2026-12-27｜接入技能组法术模块，按实际命中段接收遗物斩杀方案，保留扣费后返能的单次通知。
+// 署名：Codex（OpenAI）｜2026-12-26｜溢伤按主目标逐段实耗计算，排除新生棘甲、丝幕和旁敌吸收。
+// 署名：Codex（OpenAI）｜2026-12-26｜按扣费后充能触发真实返能跨阈值事件。
+// 署名：Codex（OpenAI）｜2026-12-26｜法术伤害预览计入镜面反制，直击零伤时仍能触发持续伤害。
+// 署名：Codex（OpenAI）｜2026-12-26｜按契约生成只读施放方案，整次缩放后拆段，预览与实战共用主攻、消耗及触发记录。
+// 署名：Codex（OpenAI）｜2026-12-26｜累加多段与群体伤害的棘甲反馈，追击和灼烧携带独立受击事件。
+// 署名：Codex（OpenAI）｜2026-12-26｜退役卷轴保留旧编号，治疗各栏同限，独立计时的法盾与余响免疫。
+// 署名：Codex（OpenAI）｜2026-12-26｜仅成功施法才通知怪物，三种法术栏使用独立动作编号。
+// 署名：Codex（OpenAI）｜2026-12-26｜十系法术名册、自由装槽、独立消耗与战斗时钟结算。
+(function(root){
+'use strict';
+const A=root.FogArts,schools=Object.freeze({fire:'火焰',ice:'冰霜',storm:'风雷',stone:'岩土',tide:'潮汐',leaf:'生长',light:'圣光',shadow:'幽影',steel:'钢铁',time:'时光'});
+const first='S8-1',list=[],aliases=Object.create(null);
+const resolveId=id=>aliases[id]||id;
+const fmt={
+ strip:n=>'先削去目标 '+n+' 甲',
+ hit:(n,f)=>'目标受到 '+n+(f.hits?' × '+f.hits:'')+' 伤害'+(f.pierce?'，无视护甲':''),
+ all:n=>'每名敌人受到 '+n+' 伤害',
+ splash:n=>'其余每名敌人受到 '+n+' 伤害',
+ burn:n=>'目标每秒灼伤 '+n+'，持续 3 秒',
+ summon:n=>'召唤物每 2 秒攻击 '+n+'，共 3 次，目标倒下后自动转火',
+ shield:n=>'获得 '+n+' 点法盾，每层独立持续 4 秒，合计上限 40',
+ ward:n=>'下次敌人攻击穿盾后减伤 '+n+'，同类取较高值',
+ heal:n=>'立即回复 '+n+' 生命',
+ regen:n=>'每秒回复 '+n+' 生命，持续 3 秒',
+ delay:n=>'目标出招延后 '+n+' 秒',
+ slow:n=>'所有敌人出招延后 '+n+' 秒'
+};
+const compact={
+ hit:(n,f)=>n+(f.hits?'×'+f.hits:'')+(f.pierce?' 穿甲':' 伤'),
+ all:n=>'全体 '+n,splash:n=>'溅射 '+n,strip:n=>'破甲 '+n,
+ burn:n=>'灼烧 '+n+'×3',summon:n=>'召唤 '+n+'×3',shield:n=>'法盾 '+n,ward:n=>'减伤 '+n,
+ heal:n=>'回血 '+n,regen:n=>'再生 '+n+'×3',delay:n=>'延后 '+n+'s',slow:n=>'群缓 '+n+'s'
+};
+function describe(f,dict=fmt){
+ return Object.keys(dict).filter(key=>f[key]).map(key=>dict[key](f[key],f))
+}
+function add(zone,entries){
+ const index=A.zones.indexOf(zone);
+ if(index<0||entries.length!==6)throw Error('法术分区有误 '+zone);
+ entries.forEach((row,i)=>{
+   const id='S'+(index+1)+'-'+(i+1);
+   if(typeof row==='string'){aliases[id]=row;return}
+   const [slot,name,mana,element,fx,story,en,fr,zh]=row;
+   if(A.byId[id]||!schools[element]||![3,4,5].includes(slot)||!(mana>=1&&mana<=5)||!describe(fx).length)throw Error('法术记录有误 '+id);
+   const limit=fx.heal||fx.regen?1:fx.delay||fx.slow?2:0;
+   const cost=mana+' 充能',trigger=schools[element]+' · F3–F5 任一栏';
+   const outcome=describe(fx).join('，')+(limit?'。每战可用 '+limit+' 次':'');
+   const item=Object.freeze({id,zone,index,slot,name,mana,element,fx:Object.freeze(fx),story,en,fr,zh,
+     spell:true,special:false,limit,cost,trigger,outcome,desc:cost+'。'+outcome+'。',brief:describe(fx,compact).join(' · ')});
+   A.byId[id]=item;A.list.push(item);list.push(item)
+ })
+}
+function remaining(b,s){return s.limit?Math.max(0,s.limit-(b.magic?.uses?.[s.id]||0)):null}
+function reason(r,s,healBlock){
+ const b=r.battle,f=s.fx;
+ if(!b||b.over)return '';
+ if(remaining(b,s)===0)return '本战已用完';
+ if(f.heal||f.regen){
+   if((b.gear?.armor??r.gear?.slots?.armor)==='DX10')return '油衣禁用治疗';
+   if(healBlock)return healBlock;
+   if(b.relicFx?.wait>0)return '还需答对 '+b.relicFx.wait+' 题';
+   if(r.hp>=r.maxHp&&Object.keys(f).every(k=>k==='heal'||k==='regen'))return '生命已满'
+ }
+ return ''
+}
+// 旧版的总盾量和剩余秒数迁成单层。始终先消耗最早过期的层。
+function normalize(m){
+ if(!m.layers)m.layers=m.barrier>0&&m.ttl>0?[{hp:m.barrier,left:m.ttl}]:[];
+ return m
+}
+function state(b){
+ return normalize(b.magic??={queue:[],uses:{},barrier:0,ttl:0,layers:[]})
+}
+function sync(m){
+ m.barrier=m.layers.reduce((v,l)=>v+l.hp,0);
+ m.ttl=m.layers[0]?.left||0
+}
+function shield(b,amount){
+ const m=state(b),n=Math.min(40-m.barrier,amount);
+ if(n<=0)return 0;
+ const left=layersDuration(b);
+ m.raised=true;
+ const same=m.layers.find(l=>l.left===left);
+ if(same)same.hp+=n;
+ else m.layers.push({hp:n,left});
+ sync(m);return n
+}
+function postpone(b,e,seconds){
+ const n=scaledDelay(b,e,seconds);
+ if(n){e.left+=n;e.intent.duration+=n}
+ return n
+}
+function effects(b,i,f,plan){
+ const notes=[];
+ if(f.shield){
+   const added=shield(b,f.shield);
+   if(plan)plan.barrierAdded=added;
+   notes.push(added?'法盾 +'+added:'法盾已满')
+ }
+ if(plan?.delays){
+   const applied=[];
+   plan.delays.forEach((n,j)=>{
+     const e=b.foes[j];
+     if(n&&e.hp>0&&e.intent.ring!==2){e.left+=n;e.intent.duration+=n;applied.push(n)}
+   });
+   if(applied.length)notes.push('延后 '+[...new Set(applied)].join('/')+'s')
+ }else if(f.slow){
+   const seconds=b.foes.map(e=>postpone(b,e,f.slow)).filter(Boolean);
+   if(seconds.length)notes.push('群缓 +'+[...new Set(seconds)].join('/')+'s')
+ }
+ for(const kind of ['burn','summon','regen']){
+   if(!(typeof f[kind]==='number'&&f[kind]>0)||kind==='burn'&&!b.foes[i].hp)continue;
+   const interval=kind==='summon'?2:1;
+   const parts=plan?.[kind];
+   state(b).queue.push({kind,i,n:f[kind],interval,left:interval,times:3,...(parts?{parts:parts.slice()}:{})});
+   notes.push(parts?({regen:'再生 ',summon:'召唤 ',burn:'灼烧 '})[kind]+total(parts):compact[kind](f[kind]))
+ }
+ return notes
+}
+// 旧版 96 门按原行序记录直击费用。旧样本迁移先读类型，再合并退役书卷。
+const oldRows=['--2233','25-3-4','52-24-','-133--','3234-3','3522-4','13-321','254-1-',
+               '13--13','34--32','43--24','53--24','342-35','23--2-','25--52','55--44'];
+function legacyType(id){
+ const m=/^S(\d+)-([1-6])$/.exec(id),n=m&&Number(oldRows[m[1]-1]?.[m[2]-1]);
+ return n?n<3?'light':'heavy':'none'
+}
+const total=arr=>arr.reduce((v,n)=>v+n,0);
+function distribute(weights,budget){
+ const sum=total(weights);if(!sum)return weights.slice();
+ const parts=weights.map(n=>Math.floor(n*budget/sum));
+ for(let i=0,left=budget-total(parts);i<parts.length&&left>0;i++)if(weights[i]){parts[i]++;left--}
+ return parts
+}
+const whole=n=>Math.max(0,Math.round(n));
+function scaledDelay(b,e,seconds){
+ if(!e||e.hp<=0||e.intent?.ring===2||!(seconds>0))return 0;
+ return b.ascent>=7&&e===b.foes[b.target]?Math.max(.5,seconds-.5):seconds
+}
+const layersDuration=b=>b.ascent>=9&&!b.raised&&!b.magic?.raised?3.5:4;
+const statAt=(s,key)=>Number.isFinite(s?.[key])?s[key]:0;
+const relics=()=>[root.FogRelicAttacks,root.FogRelicJourney,root.FogRelicTactics];
+// 正式战斗由引擎转发。独立调用 cast 未传事件入口时，用同一组遗物接收事件，两条路径互斥。
+function emitRelic(event,r,...args){
+ if(!r.training)for(const provider of relics())provider?.[event]?.(r,...args)
+}
+function planCast(r,k,s,rules){
+ const b=r.battle,i=b.target,e=b.foes[i],base=s.fx,f={...base};
+ const main=!!(f.hit||f.all),offensive=!!(main||f.burn||f.summon);
+ const p={castId:(b.castSerial||0)+1,actionId:k+3,slot:k+1,skillId:s.id,target:i,spent:s.mana,
+   spell:s,offensive,counterType:main?s.mana<=2?'light':'heavy':'none',
+   tags:[...(offensive?['attack']:[]),...Object.keys(f)],effects:f,procs:[],attackPlan:{}};
+ const add=(source,effect,value)=>{
+   if(Number.isFinite(value)&&value&&!p.procs.some(x=>x.source===source&&x.effect===effect))
+     p.procs.push({source,effect,value})
+ };
+ const sum=key=>p.procs.reduce((n,x)=>n+(x.effect===key?x.value:0),0);
+ const stats=b.stats||{},gear=b.gear||{},forge=b.forge||{};
+ const act=Math.max(0,Math.min(4,Math.floor(((b.step||1)-1)/6)));
+ const lambda=[.50,.65,.80,.90,1][act];
+ if(offensive){
+   add('stats.burst','power',stats.burst);
+   if(gear.weapon==='lamp')add('lamp','power',5);
+   add('forge.accessory','power',forge.accessory);
+   add('stats.damage','attack',stats.damage)
+ }
+ if(f.heal||f.regen){
+   add('stats.heal','heal',statAt(stats,'heal')*.5);
+   if(gear.a1==='herb'||gear.a2==='herb')add('herb','heal',3);
+   add('stats.healing','heal',stats.healing)
+ }
+ if(f.shield){add('stats.def','shield',stats.def);add('forge.armor','shield',forge.armor)}
+ if(f.delay||f.slow)add('stats.delay','delay',stats.delay);
+ if(main){
+   root.FogGear?.spellPlan?.(b,p,add);
+   root.FogRelics?.spellPlan?.(b,p,add);
+   if(!r.training)for(const provider of relics())
+     provider?.spellPlan?.(b,p,add);
+   add(e.kind||'monster','main',rules?.spellBonus?.(b,i,p))
+ }
+ // 施放时只计算一次，队列保存拆分好的整数，后续跳伤不再读取装备。
+ const raw=[...Array(main?f.hits||1:0).fill(f.hit||f.all),...Array(f.burn?3:0).fill(f.burn),...Array(f.summon?3:0).fill(f.summon)];
+ const scale=n=>whole(n*(1+lambda*sum('power')/50)+sum('attack'));
+ const parts=distribute(raw,scale(total(raw)));
+ p.mainHits=parts.splice(0,main?f.hits||1:0);
+ if(f.burn){p.burn=parts.splice(0,3);f.burn=p.burn[0]}
+ if(f.summon){p.summon=parts.splice(0,3);f.summon=p.summon[0]}
+ p.sideAmount=(f.all||f.splash)&&b.foes.some(t=>t!==e&&t.hp>0)?scale(f.all||f.splash):0;
+ if(f.strip)f.strip=Math.min(f.strip,e.armor);
+ if(main){
+   p.mainHits[0]=Math.max(0,p.mainHits[0]+sum('main'));
+   rules?.spellMirror?.(b,p);
+   const n=total(p.mainHits);
+   const final=!r.training&&root.FogRelicAttacks?.spellFinish?.(b,p,n,rules);
+   if(final?.hits)p.mainHits=final.hits;
+   else if(final&&final.amount!==n){
+     if(final.amount>n)p.mainHits[0]+=final.amount-n;
+     else p.mainHits=distribute(p.mainHits,final.amount)
+   }
+   f[f.all?'all':'hit']=p.mainHits[0]
+ }
+ if(f.splash)f.splash=p.sideAmount;
+ if(f.heal||f.regen){
+   const boost=Math.round(sum('heal'));
+   if(f.heal)f.heal=Math.min(r.maxHp-r.hp,Math.max(0,f.heal+boost));
+   if(f.regen){
+     p.regen=distribute(Array(3).fill(f.regen),Math.max(0,3*f.regen+(base.heal?0:boost)));
+     f.regen=p.regen[0]
+   }
+ }
+ if(f.shield){
+   f.shield=Math.min(40,whole(f.shield+sum('shield')));
+   p.barrierAdded=Math.min(f.shield,40-(b.magic?.barrier||0));p.duration=layersDuration(b)
+ }
+ if(f.delay||f.slow){
+   const requested=(f.delay||f.slow)+Math.min(1,sum('delay'));
+   p.delays=b.foes.map((enemy,j)=>j===i||f.slow?scaledDelay(b,enemy,requested):0);
+   f[f.delay?'delay':'slow']=p.delays[i]
+ }
+ if(f.ward)f.ward=Math.max(b.arts?.ward||0,f.ward);
+ p.brief=brief(p);
+ return p
+}
+function brief(p){
+ const f=p.effects,parts=[];
+ if(p.mainHits.length)parts.push((p.spell.fx.all?'主':'')+total(p.mainHits)+(f.pierce?' 穿甲':' 伤'));
+ if(p.sideAmount)parts.push('旁敌 '+p.sideAmount);
+ const strip=(f.strip||0)+(p.attackPlan.burst?.strip||0);
+ if(strip)parts.push('破甲 '+strip);
+ if(p.burn)parts.push('灼烧 '+total(p.burn));
+ if(p.summon)parts.push('召唤 '+total(p.summon));
+ if(f.heal)parts.push('回复 '+f.heal);
+ if(p.regen)parts.push('再生 '+total(p.regen));
+ if(f.shield)parts.push('法盾 +'+p.barrierAdded);
+ if(f.ward)parts.push('减伤 '+f.ward);
+ if(p.delays)parts.push((p.spell.fx.slow?'群缓 ':'延后 ')+[...new Set(p.delays.filter(Boolean))].join('/')+(p.delays.some(Boolean)?'s':'无效'));
+ return parts.join(' · ')
+}
+function hitText(out){
+ const parts=[];
+ if(out.amount)parts.push('−'+out.amount+' 生命');
+ if(out.silk)parts.push('丝幕吸收 '+out.silk);
+ if(out.armor)parts.push('护甲吸收 '+out.armor);
+ if(out.mutationArmor)parts.push('棘甲 +'+out.mutationArmor);
+ return parts.join(' · ')
+}
+function cast(r,k,s,strike,rules,p,emit=emitRelic){
+ const b=r.battle;
+ if(!b||b.over||!Number.isInteger(k)||k<2||k>4||!s?.spell||A.byId[s.id]!==s||
+   b.charge<s.mana||reason(r,s)||b.arts?.ids[k]!==s.id)return null;
+ const i=b.target,t=b.foes[i];if(!t||t.hp<=0)return null;
+ // 外部传来的预览不能决定效果或重放已提交的一次施法。
+ if(p&&(p.castId!==(b.castSerial||0)+1||p.slot!==k+1||p.target!==i||p.skillId!==s.id))return null;
+ p=planCast(r,k,s,rules);
+ const action=p.actionId,f=p.effects,m=state(b),a=b.arts,armor=t.armor;
+ const before={armor,live:b.foes.filter(e=>e.hp>0).length};
+ const main=p.counterType!=='none';
+ emit?.('beforeCast',r,b,action,i,p,s.mana);
+ rules?.beforeCast?.(r,b,action,i,p,s.mana);
+ b.charge-=s.mana;const paidCharge=b.charge;b.lastSkill=action;b.castSerial=p.castId;
+ m.uses[s.id]=(m.uses[s.id]||0)+1;
+ a.counts[k]++;a.triggers=(a.triggers||0)+1;
+ let stripped=Math.min(f.strip||0,armor);t.armor-=stripped;
+ if(main&&p.attackPlan.burst){
+   emit?.('beforeHit',r,b,action,i,p);
+   stripped+=p.attackPlan.burst.strip
+ }
+ const preHit={hp:t.hp,armor:(f.pierce?0:t.armor)+(t.silk||0)};
+ const out={amount:0,mutationArmor:0,silk:0,armor:0};
+ const hitTargets=[];
+ let delivered=0;
+ for(const e of b.foes){
+   const hits=e===t?p.mainHits:p.sideAmount?[p.sideAmount]:[];
+   if(!hits.length||e.hp<=0)continue;
+   const hp=e.hp,blocked=out.silk+out.armor,budget=out.delivered||0;
+   for(let j=0;j<hits.length&&e.hp>0;j++){
+     out.mutationArmor+=strike(b,e,hits[j],!!f.pierce&&e===t,e===t&&!j?armor:e.armor,out)||0;
+   }
+   if(e===t){
+     delivered=(out.delivered||0)-budget;
+     preHit.armor=out.silk+out.armor-blocked
+   }
+   if((out.delivered||0)>budget)hitTargets.push(b.foes.indexOf(e));
+   out.amount+=hp-e.hp
+ }
+ if(main){
+   root.FogRelics?.hit?.(r,b,action,i,preHit,delivered,s.mana);
+   emit?.('hit',r,b,action,i,preHit,delivered,p,s.mana,strike)
+ }
+ const notes=[];
+ if(p.mirrorAbsorb)notes.push('镜面吸收 '+p.mirrorAbsorb);
+ if(stripped)notes.push('破甲 '+stripped);
+ const damage=hitText(out);if(damage)notes.push(damage);
+ if(f.heal){
+   const n=Math.min(f.heal,r.maxHp-r.hp);r.hp+=n;
+   if(n)notes.push('回复 '+n)
+ }
+ if(f.ward){a.ward=Math.max(a.ward||0,f.ward);notes.push('减伤 '+a.ward)}
+ notes.push(...effects(b,i,f,p));
+ root.FogGear?.spellCommit?.(b,p,before);
+ root.FogRelics?.cast?.(r,b,action,i,stripped,false,strike,s.mana);
+ emit?.('cast',r,b,action,i,p,s.mana,stripped,strike);
+ rules?.afterCast?.(r,b,action,i,p,s.mana);
+ // 保留实耗。例：5 支付 3 后返 1，窗格扣要收到 2 → 3，而非 5 → 3。
+ if(b.charge>paidCharge)emit('changeCharge',r,b,paidCharge);
+ return {k,target:i,spell:true,hitTargets,...out,stripped,attack:p.offensive,actionId:action,slot:p.slot,skillId:s.id,
+   spent:p.spent,castId:p.castId,counterType:p.counterType,barrierAdded:p.barrierAdded||0,note:notes.join(' · ')||p.brief}
+}
+function protect(b,loss){
+ const m=b.magic;if(!m?.barrier||loss<=0)return 0;
+  normalize(m);let n=0;
+ while(m.layers.length&&n<loss){
+   const first=m.layers[0],absorbed=Math.min(first.hp,loss-n);
+   n+=absorbed;first.hp-=absorbed;
+   if(first.hp<=0)m.layers.shift()
+ }
+ sync(m);return n
+}
+// 推进到最近的灼伤、召唤、再生或法盾失效点。时间与敌人读条共用，暂停时自然冻结。
+function next(b){
+ const m=b.magic;if(!m)return Infinity;
+ return m.queue.reduce((n,q)=>Math.min(n,q.left),m.barrier?m.ttl:Infinity)
+}
+function advance(r,b,delta,strike,events){
+ const m=b.magic;if(!m)return false;
+ if(m.barrier){
+   normalize(m);
+   for(const layer of m.layers)layer.left-=delta;
+   while(m.layers.length&&m.layers[0].left<=1e-8)m.layers.shift();
+   sync(m)
+ }
+ let changed=false;
+ for(const q of m.queue){
+   q.left-=delta;
+   if(q.left>1e-8)continue;
+   q.times--;q.left=q.interval;
+   let note='';
+   const out={amount:0,mutationArmor:0,silk:0,armor:0};
+   if(q.kind==='regen'){
+     const n=Math.min(q.n,r.maxHp-r.hp);r.hp+=n;
+     if(n){out.healed=n;note='再生 +'+n}
+   }else{
+     if(q.kind==='summon'&&!b.foes[q.i]?.hp){
+       q.i=b.foes[b.target]?.hp>0?b.target:b.foes.findIndex(e=>e.hp>0)
+     }
+     const e=b.foes[q.i];
+     if(!e?.hp){q.times=0;continue}
+     const hp=e.hp,prior=b.foes.filter(f=>f.hp>0).length;
+     out.mutationArmor=strike(b,e,q.n,false,e.armor,out)||0;
+     out.amount=hp-e.hp;
+     if(e.hp<=0)root.FogGear?.spellTick?.(b,prior);
+     note=(q.kind==='burn'?'灼烧':'召唤追击')+' · '+(hitText(out)||'未造成伤害')
+   }
+   if(q.parts){q.parts.shift();q.n=q.parts[0]??0}
+   if(note){events.push({spellTick:true,kind:q.kind,i:q.i,note,loss:0,...out});changed=true}
+ }
+ m.queue=m.queue.filter(q=>q.times>0&&(q.kind!=='burn'||b.foes[q.i]?.hp>0));
+ return changed
+}
+function status(b){
+ const m=b.magic,rows=[];
+ if(m?.barrier)rows.push('法盾 '+m.barrier+(m.layers?.length>1?' · 首层 ':' · ')+m.ttl.toFixed(1)+'s');
+ if(b.arts?.ward)rows.push('减伤 '+b.arts.ward);
+ if(m)for(const [kind,label] of [['burn','灼烧'],['regen','再生'],['summon','追击']]){
+   const n=m.queue.reduce((v,q)=>v+(q.kind===kind?q.times:0),0);
+   if(n)rows.push(label+'×'+n)
+ }
+ return rows.join('　')
+}
+root.FogSpells={add,legacyType,planCast,aliases,resolveId,normalize,postpone,schools,list,first,describe,remaining,reason,cast,effects,protect,next,advance,status};
+})(typeof window==='undefined'?globalThis:window);
+
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜沿岸八地各保留四门法术，旧编号直达现役招式，保留旧档与地方短句。
+// 署名：Codex（OpenAI）｜2026-12-26｜八个沿岸群系的 48 门独立技能、地方见闻与英法口令。
+// 数组为现役招式，依次是建议栏位、名称、费用、元素、效果、见闻、英法中短句。字符串为旧卷的迁移目标，不改变行序。
+
+FogSpells.add('雨杉林',[
+  [4,'荆棘护甲',2,'leaf',{shield:16,summon:3},
+   '松籽教大家编藤甲，第一句就是“刺朝外”。','Keep the thorns on the outside.','Gardez les épines à l’extérieur.','让刺朝外。'],
+  [4,'回春术',2,'leaf',{heal:8,regen:4},
+   '育苗车最底下那盆枯苗发了芽，连花盆上的裂缝也合上了。','It’s coming back to life.','La plante reprend vie.','它又活过来了。'],
+  [3,'穿林箭',2,'leaf',{hit:17,pierce:true},
+   '叩木獾在树干上敲了个洞。林子另一头的树也跟着开了个洞。','Aim between the branches.','Visez entre les branches.','瞄准树枝间的空隙。'],
+  [5,'毒藤缠绕',2,'leaf',{hit:5,delay:2},
+   '钟楼窗边的藤专缠靴带。巡林人都在窗台上备一双拖鞋。','Watch your ankles.','Faites attention à vos chevilles.','当心脚踝。'],
+  'S9-2', // 原「松针雨」
+  'S5-4' // 原「落雷术」
+]);
+
+FogSpells.add('盐潮滩',[
+  [5,'寒冰箭',2,'ice',{hit:12,delay:1},
+   '鲸骨救护所的医师把针放进冰盒。再开盖时，针已经长成了箭。','Straight through the ice.','Droit à travers la glace.','径直穿过冰层。'],
+  [3,'暴风雪',5,'ice',{all:17,slow:2},
+   '盐工说今天的盐格外白。等他把第一袋扛回家，袋里只剩水了。','I can’t see a thing.','Je ne vois rien du tout.','我什么也看不见。'],
+  [4,'潮汐护盾',2,'tide',{shield:21,ward:4},
+   '小鳐翻过肚皮，一面薄薄的水墙便立在了担架前。','Stay behind the wave.','Restez derrière la vague.','躲到浪后面。'],
+  'S14-5', // 原「冰锥术」
+  [4,'净水术',1,'tide',{heal:7,ward:3},
+   '救护所的淡水壶有个秘密。摇得越响，壶底沉下的盐就越多。','Fresh water at last!','Enfin de l’eau douce !','终于有淡水了！'],
+  'S13-2' // 原「碎浪斩」
+]);
+
+FogSpells.add('赤陶坡',[
+  [3,'陨石术',5,'stone',{hit:32,splash:12},
+   '阿半往戏台上扔了一颗石子。天上的观众回了一块大的。','Watch out above!','Attention, ça tombe !','小心上面！'],
+  [3,'大地之刺',2,'stone',{hit:13,strip:9},
+   '跺脚谢幕是面具戏的老传统。自从石笋戳穿了台板，大家改鞠躬了。','The ground is cracking.','Le sol se fissure.','地面正在开裂。'],
+  'S2-3', // 原「石肤术」
+  [5,'碎甲锤',2,'stone',{hit:9,strip:14},
+   '老窑工听一听响，就知道该敲哪条缝。','Find the weak spot.','Trouvez le point faible.','找到薄弱处。'],
+  'S5-3', // 原「地震术」
+  [4,'陶俑卫士',3,'stone',{shield:14,summon:6},
+   '谢幕之后总有一尊陶俑留下来。它签的合约里还包夜巡。','Guard the stage door.','Gardez l’entrée des artistes.','守好后台入口。']
+]);
+
+FogSpells.add('灯芯泽',[
+  [4,'治疗术',2,'light',{heal:21},
+   '阿烛把水下邮局退回的平安信按在伤处，墨迹一点点淡了。','You’ll be all right.','Ça va aller.','你会没事的。'],
+  [3,'圣光弹',1,'light',{hit:10},
+   '灯廊最小的灯只有拇指大，打出的光却能穿过整片苇荡。','Follow that light.','Suivez cette lumière.','跟着那道光。'],
+  [3,'吸血术',3,'shadow',{hit:19,heal:11},
+   '漂字苇荡的蚊子管这招叫借。借条上没写还款日。','I’ll pay you back.','Je vous rembourserai.','我会还你的。'],
+  [5,'毒雾术',3,'shadow',{all:10,delay:2},
+   '水下邮局有只绿色墨瓶，瓶身画着一朵云和一张捂鼻子的脸。','Don’t breathe it in.','Ne respirez pas ça.','别吸进去。'],
+  'S14-4', // 原「守护之光」
+  'S8-1' // 原「鬼火术」
+]);
+
+FogSpells.add('风车原',[
+  [3,'连锁闪电',3,'storm',{hit:20,splash:12},
+   '磨坊顶的铜线连着隔壁几座风车。雷一响，整条街同时开工。','The whole street lit up.','Toute la rue s’est illuminée.','整条街都亮了。'],
+  'S15-1', // 原「风刃术」
+  [5,'龙卷风',3,'storm',{all:9,slow:2},
+   '风向台的布尾打了个结。午后，七只草帽在天上排成一圈。','There goes my hat!','Mon chapeau s’envole !','我的帽子飞了！'],
+  [5,'雷霆一击',4,'storm',{hit:28,strip:8,delay:1},
+   '滚帆羊撞响了磨坊的铜铃。整座山谷都听见了午休结束的信号。','Back to work!','Au travail !','开工啦！'],
+  [4,'风墙术',1,'storm',{shield:12},
+   '把退役的风套扎紧一头，迎面飞来的石子便纷纷拐了弯。','Stay out of the wind.','Restez à l’abri du vent.','待在避风处。'],
+  'S13-3' // 原「风中剑舞」
+]);
+
+FogSpells.add('旧港',[
+  [5,'重锚投掷',3,'steel',{hit:8,delay:3},
+   '晚潮号的锚链从不打结。毕竟岸吊连船锚和链子一起扔了出去。','Drop anchor here.','Jetez l’ancre ici.','在这里抛锚。'],
+  'S16-1', // 原「舷炮齐射」
+  'S12-5', // 原「抛网术」
+  [3,'鱼叉突刺',2,'steel',{hit:18,strip:4},
+   '客轮饭厅只剩一把比人还高的叉子。船厨说那是给整条鱼准备的。','Aim for the scales.','Visez les écailles.','瞄准鱼鳞。'],
+  [4,'海员急救',1,'tide',{heal:3,regen:2},
+   '晚潮号救生艇里备着绷带和鱼汤。老满坚信后者才是主药。','Drink it while it’s hot.','Buvez tant que c’est chaud.','趁热喝。'],
+  [4,'铁索横江',4,'steel',{shield:30,all:8},
+   '两架岸吊同时绷紧吊索。码头上跑得最快的秤尾鼠第一个停了下来。','Tighten both cables.','Tendez les deux câbles.','拉紧两条缆绳。']
+]);
+
+FogSpells.add('晶辉洞',[
+  [3,'魔法飞弹',1,'light',{hit:3,hits:3,strip:2},
+   '地心星馆里一颗流星碎成了三颗。许愿的人倒是挺高兴。','Make a wish.','Faites un vœu.','许个愿吧。'],
+  'S1-3', // 原「棱镜射线」
+  [4,'寒冰屏障',3,'ice',{shield:40},
+   '井底镜廊的水汽一夜冻成整面墙。墙上挂了块木牌，写着“请走侧门”。','Use the side door.','Passez par la porte latérale.','请走侧门。'],
+  [5,'冰霜新星',3,'ice',{hit:13,slow:2},
+   '星盘亮起时，矿工第一次看清了雪花在半空中绽开的样子。','The frost is spreading.','Le givre s’étend.','白霜正在蔓延。'],
+  [4,'奥术护身',2,'light',{hit:14,ward:6},
+   '双影晶滩上的另一道影子总比人快一步，挡在飞来的碎晶前。','I’ve got you covered.','Je vous couvre.','我掩护你。'],
+  'S9-5' // 原「闪光术」
+]);
+
+FogSpells.add('灰烬炉',[
+  [3,'火球术',2,'fire',{hit:15,burn:2},
+   '灰烬炉的学徒拿它点炉。','Watch the sparks.','Attention aux étincelles.','当心火星。'],
+  [3,'炎爆术',5,'fire',{hit:36,burn:5},
+   '值班室的交班册上留着个焦洞。旁边写着“火候正好”。','Stand well back.','Reculez bien.','站远一点。'],
+  [5,'烈焰风暴',4,'fire',{all:14,burn:4},
+   '灰雪浴场的烟囱忽然往下喷火。三池洗澡水一起烧开了。','The water is boiling!','L’eau bout !','水烧开了！'],
+  [4,'熔岩护甲',3,'fire',{shield:23,burn:4},
+   '铁匠把刚出炉的铠甲往木架上一挂。第二天，木架只剩一捧灰。','It’s hot. Don’t touch it.','C’est brûlant, n’y touchez pas.','太烫了，别碰。'],
+  'S8-1', // 原「火焰箭」
+  'S3-6' // 原「火灵召唤」
+]);
+
+// 署名：Codex（OpenAI）｜2026-12-27｜保留既有招式编号、效果与旧卷指向，接入主线名册。
+// 署名：Codex（OpenAI）｜2026-12-26｜破雾箭基础伤害上调一点，稳定达到后两幕纯单攻每能下限。
+// 署名：Codex（OpenAI）｜2026-12-26｜远海八地各保留四门法术，旧编号直达现役招式，保留旧档与地方短句。
+// 署名：Codex（OpenAI）｜2026-12-26｜五幕八个世界分区新增 48 招独立法术、武技与召唤，附本地见闻和英法双语短句。
+// 数组为现役招式，依次是建议栏位、名称、费用、元素、效果、见闻、英法中短句。字符串为旧卷的迁移目标，不改变行序。
+
+FogSpells.add('雾岸前哨',[
+  [3,'破雾箭',1,'light',{hit:9,pierce:true},
+   '木匠阿畔把路牌上剩的夜光漆涂在箭尖。箭穿过铁甲，背后那棵树上多了个路标。','Aim for the light.','Vise la lumière.','瞄准亮光。'],
+  [3,'烽火箭雨',3,'fire',{all:11,burn:3},
+   '三座灯塔一起点火，火箭密密落下。值夜人把最亮的一支留给了领头的家伙。','Get under cover!','Mets-toi à couvert !','快找地方躲起来！'],
+  'S1-1', // 原「蘑菇守卫」
+  [4,'守夜祝福',2,'light',{heal:9,ward:10},
+   '阿烛把一缕灯光缝进绷带。伤口合上了，剩下的光还在外面值班。','I’ll take the first watch.','Je prends le premier quart.','我来值第一班。'],
+  [5,'照明弹',1,'light',{hit:4,delay:1},
+   '海灯小径拐弯处升起一道白光。偷袭者举爪遮眼，倒把自己的影子投上了雾墙。','Cover your eyes.','Couvre-toi les yeux.','挡住眼睛。'],
+  'S13-5' // 原「拒马阵」
+]);
+
+FogSpells.add('沉钟港',[
+  'S5-1', // 原「水龙卷」
+  [3,'幽灵船',4,'shadow',{hit:9,summon:10},
+   '一艘早已注销的渡船撞开雾幕，沿旧航线鸣炮。港务处还在等它补交到港通知。','The ship is back.','Le navire est de retour.','那艘船回来了。'],
+  [4,'蟹壳阵',2,'stone',{shield:18,ward:6},
+   '一桶寄居蟹亮出团体票，挤到最前排。几十只小壳咔嗒一声拼成了大盾。','Make room for everyone.','Fais de la place pour tout le monde.','给大家都腾点地方。'],
+  'S1-2', // 原「深海回春」
+  [5,'沉钟震荡',3,'steel',{all:5,slow:2,shield:6},
+   '海底铜钟一响，整排船屋往后退了半个门牌号。连钟楼上的鸥都没站稳。','Can you hear that bell?','Tu entends cette cloche ?','你听得见那口钟吗？'],
+  [5,'冰封锁链',2,'ice',{hit:4,delay:1,strip:8},
+   '九号泊位的旧锚链冻成一条银蛇。它从水下窜起，紧紧缠住来敌的脚踝。','Watch your ankles!','Attention à tes chevilles !','当心脚踝！']
+]);
+
+FogSpells.add('悬帆高原',[
+  [3,'天雷枪',4,'storm',{hit:35,pierce:true},
+   '山崖上最高的帆杆藏着一杆雷枪。雷光笔直地穿过铠甲，山谷里这才响起第一声雷。','Count the seconds.','Compte les secondes.','数一数过了几秒。'],
+  [3,'纸牛奔袭',3,'storm',{hit:8,hits:3,splash:5},
+   '芒叔掀开幕布，一头纸牛冲了出来。它连顶三下，甩尾时还扫倒了旁边的观众席。','The show has begun.','Le spectacle a commencé.','演出开始了。'],
+  'S5-5', // 原「御风盾」
+  [4,'雷鹰召唤',3,'storm',{summon:6,ward:12},
+   '雷鹰从崖边俯冲而下，留一翼雷光护住驭鹰人，自己扑向敌群。','Give it room to land.','Laisse-lui de la place pour atterrir.','给它留个落脚的地方。'],
+  'S3-2', // 原「真空斩」
+  [5,'雷云术',4,'storm',{all:12,slow:3},
+   '试风台收起所有旗子，只留一片压得极低的雷云。双隼都得弯着脖子飞。','The clouds are hanging low.','Les nuages sont bas.','云压得很低。']
+]);
+
+FogSpells.add('赤轨炉城',[
+  [3,'流星雨',5,'fire',{all:21,burn:5},
+   '铸造间的天窗一开，烧红的矿石逆着烟囱飞上夜空。最大的一颗落地后还在烧。','Look up at the sky.','Lève les yeux vers le ciel.','抬头看天。'],
+  [3,'攻城锤',3,'steel',{hit:23,strip:12},
+   '工人把整根废轨装上矿车。车头撞进炉门时，铆钉像烤熟的栗子一样蹦了出来。','Clear the track!','Dégage la voie !','让开铁轨！'],
+  [4,'瓷兽送汤',2,'leaf',{regen:4,summon:2},
+   '杏姨的小瓷兽钻出通风砖，把热汤塞给你，转身叼着空碗去敲敌人的脑袋。','The soup is still hot.','La soupe est encore chaude.','汤还热着。'],
+  'S7-3', // 原「铸铁壁垒」
+  [5,'蒸汽爆破',2,'fire',{all:7,slow:1},
+   '站台底下的汽管同时泄压。整条街白茫茫一片，只有杏姨的饭铃还找得到方向。','I can’t see a thing.','Je ne vois rien du tout.','我什么都看不见。'],
+  'S8-1' // 原「熔岩喷发」
+]);
+
+FogSpells.add('晶脊矿庭',[
+  [3,'镜像分身',3,'light',{hit:6,hits:2,summon:6},
+   '葵朝岩壁连拍两张。闪光落在敌人身上，相纸里的另一个你却提着刀走了出来。','Is that you or your reflection?','C’est toi ou ton reflet ?','那是你还是你的倒影？'],
+  [3,'虹光炮',4,'light',{hit:28,strip:7,splash:6},
+   '叠镜室的七色光汇成一束，先钻开甲片，再从裂口照向四周。','Don’t stare at the light.','Ne fixe pas la lumière.','别盯着亮光看。'],
+  [4,'水晶甲',2,'ice',{shield:22,hit:4},
+   '矿工轻敲胸前的晶扣，整套护甲应声结成。多出来的一片照例飞向对面。','It fits perfectly.','C’est exactement ma taille.','大小正合适。'],
+  'S3-6', // 原「岩石傀儡」
+  [5,'结晶术',3,'ice',{hit:14,delay:2,strip:5},
+   '一小撮晶砂钻进护甲接缝，瞬间长成一簇晶刺。拔剑的手也被卡在了里面。','My arm is stuck.','J’ai le bras coincé.','我的胳膊卡住了。'],
+  'S2-2' // 原「雪崩术」
+]);
+
+FogSpells.add('长夜灯市',[
+  'S14-5', // 原「月牙斩」
+  [3,'鬼灯游行',3,'fire',{all:8,summon:5},
+   '一列青灯烧亮河面，领头那盏越过桥栏追了出去。渡婆低头数了数，果然又少一盏。','One lantern is missing.','Il manque une lanterne.','少了一盏灯。'],
+  [4,'圣光术',3,'light',{heal:20,shield:11},
+   '守夜人举起渡灯，光落在伤处暖得像白昼。还有一圈金色波纹停在身边。','You’re safe here.','Ici, tu es en sécurité.','你在这里很安全。'],
+  [4,'河灯结界',3,'light',{ward:12,regen:5},
+   '河灯绕着渡口排成一个圆。圈外浪再大，圈里那碗热面也不洒一滴。','Stay inside the circle.','Reste dans le cercle.','留在圈里。'],
+  [5,'墨雨术',2,'shadow',{hit:10,splash:4,delay:1},
+   '招牌上的墨鱼朝空中打了个喷嚏。领头的敌人忙着擦眼睛，旁边几位各分到一个墨点。','There’s ink on your face.','Tu as de l’encre sur le visage.','你脸上有墨。'],
+  'S9-5' // 原「灯火禁锢」
+]);
+
+FogSpells.add('倒悬钟庭',[
+  [3,'时轮飞刃',2,'time',{hit:5,hits:4},
+   '报时轮从钟楼飞下，四枚刻着整点的刃齿依次掠过同一道伤口。','It’s four o’clock sharp.','Il est quatre heures pile.','现在是四点整。'],
+  'S11-1', // 原「时空裂隙」
+  [4,'时光回溯',3,'time',{heal:13,regen:6},
+   '梭梭把药车的到站表往回拧。车夫送完药，又在下一个街角碰见了同一个伤员。','Have we met before?','On se connaît déjà ?','我们以前见过吗？'],
+  [4,'逆雨伞阵',2,'time',{shield:14,slow:1},
+   '候车亭的公伞齐刷刷撑开，雨滴纷纷倒飞回天上，追兵只好顶着雨往前挪。','The rain is falling upwards.','La pluie tombe vers le haut.','雨正往天上落。'],
+  [5,'时停术',5,'time',{all:6,slow:5},
+   '长针掠过庭院，所有敌人都停在原地。只有修表铺的计费钟照常往前走。','Time stands still.','Le temps s’arrête.','时间静止了。'],
+  'S1-4' // 原「缓速术」
+]);
+
+FogSpells.add('鲸眠雾海',[
+  [3,'海啸术',5,'tide',{all:25},
+   '吞雾鲸换了一口气，整条水线向上抬起。远处的船和近处的礁石一齐没入浪中。','Head for higher ground!','Monte sur les hauteurs !','快往高处走！'],
+  [3,'召唤巨鲸',5,'tide',{hit:13,summon:12},
+   '泊音朝贝壳唱了一个低音。浪头先撞上船舷，随后一头巨鲸从雾里游来，甩尾应和。','Something is swimming below us.','Quelque chose nage sous nos pieds.','有东西在我们脚下游动。'],
+  [4,'归航颂歌',4,'light',{heal:16,regen:4,ward:10},
+   '五只空杯在浮木上轻轻相撞，归航曲空着的那一拍，终于落在你的心跳上。','Sing the last line with me.','Chante la dernière ligne avec moi.','和我一起唱最后一句。'],
+  'S15-4', // 原「海雾结界」
+  [5,'深渊漩涡',4,'tide',{hit:16,splash:6,delay:3},
+   '归航钟下的海水忽然塌了下去。漩涡中心卷走一整截锚链，边缘还拖着几只空桶。','Keep clear of the whirlpool.','Reste loin du tourbillon.','离漩涡远一点。'],
+  'S5-4' // 原「深海龙息」
+]);
+
+// 署名：Codex（OpenAI）｜2026-12-27｜奖励键与来源格绑定，未生成的格子不能取书。回访、补领沿用原始格号和已生成候选。
+// 署名：Codex（OpenAI）｜2026-12-26｜按宝箱或精英所在格开启第三至五幕远海法术，优先本区，保留首箱和当地掉落。
+// 署名：Codex（OpenAI）｜2026-12-26｜首箱赠火球术，地方书池全开，传承提高掉率，研习后优先填入空栏。
 // 署名：Codex（OpenAI）｜2026-12-25｜技能书掉落、分区导师、首领传承、三题领悟与存档恢复。
 (function(root){
 'use strict';
 const arts=root.FogArts;
-const rates={monster:.15,chest:.30};
+const firstBook=root.FogSpells.first;
+function ratesFor(r){
+ const tier=Number.isInteger(r)?r:r?.learning?.tier??r?.station?.scrollTier??0;
+ return {monster:(15+2*tier)/100,chest:(30+5*tier)/100}
+}
+const rates=ratesFor();
+function emptySlot(r,a){
+ const ids=arts.selected(r),kit=r.station?.kit||{};
+ const slots=['light','shield','attack','heal','jam'];
+ const free=k=>k>=2&&!ids[k]&&(!kit[slots[k]]||k===2&&kit.attack==='overload');
+ const k=a.slot-1;
+ if(free(k))return k;
+ return a.spell?slots.findIndex((_,i)=>free(i)):-1
+}
+function slotLabel(a){
+ return a.spell?'F3–F5':'F'+a.slot
+}
 const bosses=['boss','hawks','furnaceLord','clockmaker','whale'];
 const keyOK=k=>/^[a-zA-Z0-9_-]{1,96}$/.test(k)&&!Object.hasOwn(Object.prototype,k);
 const ready=r=>r?.learning&&!r.training&&!r.battle&&!r.mechanism&&!r.done&&r.hp>0;
@@ -617,10 +1224,16 @@ function has(r,id){
  const s=r?.learning;
  return !!s&&(s.known.includes(id)||s.books.includes(id)||pending(r).some(o=>o.ids.includes(id)))
 }
-function grant(r,id,source){
+function receive(r,id,source,step){
  const s=r.learning;
  if(!s||r.done||r.training||!arts.byId[id]||has(r,id))return false;
- s.books.push(id);s.records[id]={source,step:r.pos,done:[],miss:0};return true
+ s.books.push(id);s.records[id]={source,step,done:[],miss:0};return true
+}
+function grant(r,id,source){
+ const a=arts.byId[id];
+ if(a?.spell&&a.index>=8&&(!r.tiles?.[r.pos]||!eligibleBooks(r.pos,districtAt(r,r.pos),'fallback').includes(a))&&
+    !root.FogManuals?.onShelf?.(r,id))return false;
+ return receive(r,id,source,r.pos)
 }
 function rand(r,key){
  let h=2166136261;
@@ -628,29 +1241,77 @@ function rand(r,key){
  h^=h>>>16;h=Math.imul(h,0x7feb352d);h^=h>>>15;h=Math.imul(h,0x846ca68b);
  return ((h^(h>>>16))>>>0)/4294967296
 }
-function pool(r,zone){
- return arts.list.filter(a=>a.index===zone&&+a.id.split('-')[1]<=6+r.learning.tier&&!has(r,a.id))
+// 署名：Codex（OpenAI）｜2026-12-26｜按 v0.17.0 契约统一 S9 起远海池准入。W 卷轴按原规则投放。
+const seaSupply=[
+ {max:13,chest:.40,elite:1},
+ {max:15,chest:.55,elite:1},
+ {max:16,chest:.70,elite:2}
+];
+const seaRule=step=>Number.isInteger(step)&&step>=13&&step<=30?seaSupply[Math.floor((step-13)/6)]:null;
+const districtAt=(r,step)=>r.tiles[step]?.district??r.sea?.route?.[Math.floor((step-1)/6)];
+// 只返回各来源可新投放的远海法术，按本区优先。已持有、待领和已生成货架保留原资格。
+function eligibleBooks(step,district,source){
+ const rule=seaRule(step);
+ if(!rule||!['chest','elite','merchant','scroll','fallback'].includes(source))return [];
+ const here=Number.isInteger(district)?8+district:-1;
+ return root.FogSpells.list.filter(a=>a.index>=8&&a.index<rule.max&&(source!=='scroll'||a.index===here))
+   .sort((a,b)=>Number(b.index===here)-Number(a.index===here))
 }
-function offer(r,key,source,zone,count=1,prefer=false){
+function pool(r,zone,step=r.pos){
+ const sea=zone>=8&&r.tiles[step]?eligibleBooks(step,districtAt(r,step),'scroll'):[];
+ return arts.list.filter(a=>a.index===zone&&(zone<8||!a.spell||sea.includes(a))&&!has(r,a.id))
+}
+// 奖励看来源格而非全图进度。依次抽本区、已开放的异区，远海卷不够时剩余名额交给近岸。
+function seaSpells(r,step,source,key){
+ const rule=seaRule(step);
+ if(!rule||!r.learning||r.training||r.induction||!r.tiles?.[step])return [];
+ const district=districtAt(r,step);
+ const sea=eligibleBooks(step,district,source).filter(a=>!has(r,a.id));
+ const here=sea.filter(a=>a.index===8+district);
+ if(source==='merchant')return here.length?here:sea;
+ const count=source==='elite'?rule.elite:1;
+ const chosen=[];
+ while(sea.length&&chosen.length<count){
+   const list=here.length?here:sea;
+   const pick=list[Math.floor(rand(r,key+'/spell/'+chosen.length)*list.length)];
+   chosen.push(pick);
+   if(here.length)here.splice(here.indexOf(pick),1);
+   sea.splice(sea.indexOf(pick),1)
+ }
+ return chosen
+}
+function offer(r,key,source,zone,count=1,prefer=false,step=r.pos){
  const s=r?.learning;
  if(!s||r.done||r.training||!keyOK(key)||s.offers[key]||![1,3].includes(count))return [];
+ // 回访或延迟结算时，已编码的来源格优先于当前位置。旧的自定义键仍可显式传格号。
+ const origin=/^(chest|elite|mob|mentor|room)_(\d+)(?:_|$)/.exec(key);
+ if(origin)step=Number(origin[2]);
+ if(!Number.isInteger(step)||!r.tiles[step])return [];
+ if(origin)zone=origin[1]==='room'?8+districtAt(r,step):r.tiles[step].biome;
  const occupied=new Set([...s.known,...s.books].map(id=>arts.byId[id]?.slot));
- const candidates=pool(r,zone);
- if(count===3&&candidates.length<3){
-   const zones=[...new Set(r.tiles.slice(1).flatMap(t=>[t.biome,8+(t.district??0)]).concat([8,0,1,2,3,4,5,6,7]))];
+ // 首箱未开时为营地保留赠书，避免先选中同一本后失去保底。
+ const local=k=>pool(r,k,step).filter(a=>a.id!==firstBook||r.tiles[0].chest);
+ const candidates=local(zone),ids=[],rule=seaRule(step);
+ const elite=key.startsWith('elite_')&&count===3,chest=key.startsWith('chest_')&&count===1;
+ if(rule&&(elite||chest&&(!candidates.length||rand(r,key+'/sea')<rule.chest))){
+   ids.push(...seaSpells(r,step,elite?'elite':'chest',key).map(a=>a.id))
+ }
+ const voyage=rule&&(elite||chest);
+ if((voyage||count===3)&&candidates.length+ids.length<count){
+   const coast=[0,1,2,3,4,5,6,7];
+   const zones=voyage?coast:[...new Set(r.tiles.slice(1,step+1).flatMap(t=>[t.biome,8+(t.district??0)]).concat([8],coast))];
    for(const k of zones){
-    if(k!==zone)candidates.push(...pool(r,k));
-    if(candidates.length>=3)break
+    if(k!==zone)candidates.push(...local(k).filter(a=>a.index<8||!a.spell));
+    if(candidates.length+ids.length>=count)break
    }
  }
  const rank=a=>(prefer&&a.slot>=3&&!occupied.has(a.slot)?-4:0)+(a.index===zone?-2:0)+rand(r,key+'/'+a.id);
  candidates.sort((a,b)=>rank(a)-rank(b));
- const ids=[];
  for(const a of candidates)if(ids.length<count&&!ids.some(id=>arts.byId[id].slot===a.slot))ids.push(a.id);
  for(const a of candidates)if(ids.length<count&&!ids.includes(a.id))ids.push(a.id);
  if(!ids.length)return [];
- if(ids.length===1&&!grant(r,ids[0],source))return [];
- s.offers[key]={key,source,step:r.pos,ids,chosen:ids.length===1?ids[0]:null};
+ if(ids.length===1&&!receive(r,ids[0],source,step))return [];
+ s.offers[key]={key,source,step,ids,chosen:ids.length===1?ids[0]:null};
  return ids
 }
 function choose(r,key,id){
@@ -662,22 +1323,21 @@ function choose(r,key,id){
  }
  if(r.done)return false;
  o.chosen=id;
- if(!grant(r,id,o.source)){o.chosen=null;return false}
- r.learning.records[id].step=o.step;
+ if(!receive(r,id,o.source,o.step)){o.chosen=null;return false}
  return true
 }
 function chest(r){
  if(!ready(r))return [];
  const key='chest_'+r.pos,t=r.tiles[r.pos];
- if(r.learning.offers[key]||!t.chest||r.pos&&rand(r,key)>=rates.chest)return [];
+ if(r.learning.offers[key]||!t.chest||r.pos&&rand(r,key)>=ratesFor(r).chest)return [];
  if(!r.pos){
-   const id=has(r,'B1-3')?arts.list.find(a=>a.slot===3&&+a.id.split('-')[1]<=6&&!has(r,a.id))?.id:'B1-3';
+   const id=has(r,firstBook)?arts.list.find(a=>a.spell&&a.index<8&&a.slot===3&&!has(r,a.id))?.id:firstBook;
    if(grant(r,id,'起始营地 · 首箱')){
      r.learning.offers[key]={key,source:'起始营地 · 首箱',step:0,ids:[id],chosen:id};
      return [id]
    }
  }
- return offer(r,key,'群系宝箱',t.biome,1,true)
+ return offer(r,key,'群系宝箱',t.biome,1,true,r.pos)
 }
 function victory(r,b,t){
  if(!r.learning||r.induction||r.training||b.over!=='win'||b.lessonPaid||t!==r.tiles[b.step])return;
@@ -694,13 +1354,14 @@ function victory(r,b,t){
  const foes=[...new Set(b.foes.map(f=>f.mobId||'main'))].sort();
  if(elite){
    const key='elite_'+b.step+'_'+foes[0];
-   if(offer(r,key,'精英战利品',t.biome,3,true).length)b.lessonKey=key;
+   if(offer(r,key,'精英战利品',t.biome,3,true,b.step).length)b.lessonKey=key;
    return
  }
+ const chance=ratesFor(r).monster;
  for(const mob of foes){
    const key='mob_'+b.step+'_'+mob;
-   if(rand(r,key)<rates.monster){
-     const ids=offer(r,key,'怪物掉落',t.biome);
+   if(rand(r,key)<chance){
+     const ids=offer(r,key,'怪物掉落',t.biome,1,false,b.step);
      if(ids.length)(b.lessonDrops??=[]).push(...ids)
    }
  }
@@ -739,9 +1400,13 @@ function answer(r,id,token,text,G){
  }
  return {id:w.id,mode:q.mode,ok,complete,correct:q.key,loss:0}
 }
-root.FogLearn={init,has,ready,grant,offer,pending,choose,pool,victory,chest,question,answer,rates};
+root.FogLearn={init,has,ready,grant,offer,pending,choose,pool,eligibleBooks,seaSpells,seaRule,victory,chest,question,answer,rates,ratesFor,firstBook,emptySlot,slotLabel};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜书摊按实际栏位卸下技能并保留持有记录。
+// 署名：Codex（OpenAI）｜2026-12-27｜远海购书核对所在摊位的未售书目，旧货架仍按原报价成交。
+// 署名：Codex（OpenAI）｜2026-12-26｜按启用名册生成沿岸与远海书架，兼容已购旧法术编号。
+// 署名：Codex（OpenAI）｜2026-12-26｜八地书架各收录六种独立法术，按实际栏位卸下，满栏时交给招式录挑选替换。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 商人将技能书收入待学列表，书架按单招领悟状态管理装卸。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.12.0 与招式录共用同一组已装技能，书架不另行绑定战斗事件。
 // 署名：Codex（OpenAI）｜2026-12-25｜将八地 64 招做成本局技能书，独立管理购买、换招、卸下与战斗快照。
@@ -750,20 +1415,25 @@ root.FogLearn={init,has,ready,grant,offer,pending,choose,pool,victory,chest,ques
 const arts=root.FogArts;
 const listPrice=36;
 const books=Object.create(null);
-const shelves=Array.from({length:8},()=>[]);
+const shelves=arts.zones.slice(0,8).map(()=>[]),overseas=arts.zones.slice(8).map(()=>[]);
 for(const art of arts.list){
-  if(art.special||!shelves[art.index])continue;
-  const {id,slot,name,zone,en,zh,desc,index}=art;
+  if(!art.spell&&(art.special||art.index>=8))continue;
+  const {id,slot,name,zone,en,fr,zh,desc,index,spell}=art;
+  const label=root.FogLearn.slotLabel(art);
+  const detail=label+(spell?'':' '+arts.base[slot-1])+' · '+desc;
   books[id]=Object.freeze({
-    id,slot,name,zone,biome:index,price:listPrice,en,zh,story:art.story,
-    desc:'F'+slot+' '+arts.base[slot-1]+' · '+desc+' '+en+' '+zh
+    id,slot,name,zone,biome:index,price:listPrice,en,fr,zh,story:art.story,spell,label,
+    desc:detail+' '+en+' '+zh,descFr:fr?detail+' '+fr+' '+zh:null
   });
-  shelves[index].push(id);
+  (index<8?shelves[index]:overseas[index-8]).push(id);
 }
-if(shelves.some(ids=>ids.length!==8))throw Error('商队技能书缺页，请先载入八地的普通招式。');
+if([...shelves,...overseas].some(ids=>!ids.length))throw Error('商队技能书缺页，请先载入全部地区的招式和法术。');
 Object.freeze(books);
+const description=(r,b)=>r.band>=5&&b.descFr?b.descFr:b.desc;
 const stock=biome=>Number.isInteger(biome)&&shelves[biome]?shelves[biome].slice():[];
-const known=r=>Array.isArray(r.trade?.books)?r.trade.books:[];
+const seaStock=district=>Number.isInteger(district)&&overseas[district]?overseas[district].slice():[];
+const resolve=id=>typeof id==='string'?(root.FogSpells.resolveId?.(id)??id):null;
+const known=r=>Array.isArray(r.trade?.books)?[...new Set(r.trade.books.map(resolve).filter(id=>books[id]))]:[];
 const owned=(r,id)=>typeof id==='string'&&!!books[id]&&
   (r.learning?root.FogLearn.has(r,id):arts.learned(r,arts.byId[id],arts.available(r)));
 const editable=r=>!r.training&&!r.battle&&!r.mechanism&&!r.done&&r.hp>0;
@@ -771,11 +1441,16 @@ function current(r,k){
   if(!Number.isInteger(k)||k<0||k>=5||r.training)return null;
   const id=r.battle?r.battle.arts?.ids[k]:arts.selected(r)[k];
   const item=books[id]||arts.byId[id];
-  return item?.slot===k+1?item:null
+  return (item?.slot===k+1||item?.spell&&k>=2)?item:null
 }
 // 购买记录只用于书架。正式局的装配权限以领悟记录为准。
+function onShelf(r,id){
+  const m=root.FogTraders?.nearby(r),store=m&&r.trade?.shops?.[m.id];
+  return !!store&&['localBook','otherBook'].some(k=>!store.sold[k]&&resolve(store.goods[k])===id)
+}
 function learn(r,id){
   if(!editable(r)||typeof id!=='string'||!books[id]||owned(r,id))return false;
+  if(books[id].biome>=8&&!onShelf(r,id))return false;
   if(r.learning&&!root.FogLearn.grant(r,id,'商人购书'))return false;
   r.trade??={};
   r.trade.books=[...known(r),id];
@@ -783,30 +1458,32 @@ function learn(r,id){
 }
 function offers(r){
   if(!editable(r))return [];
-  return [...new Set(known(r))].filter(id=>owned(r,id)).map(id=>{
+  const selected=arts.selected(r);
+  return known(r).filter(id=>owned(r,id)).map(id=>{
     const book=books[id];
     if(r.learning&&!arts.learned(r,arts.byId[id],arts.available(r))){
       return {id:'study-'+id,bookId:id,section:'books',price:0,pending:true,
-        disabled:'待领悟',tag:book.zone+' · F'+book.slot,name:book.name,desc:book.desc}
+        disabled:'待领悟',tag:book.zone+' · '+book.label,name:book.name,desc:description(r,book)}
     }
-    const equipped=current(r,book.slot-1);
-    const remove=equipped?.id===id;
-    const after=r.learning&&book.slot>2?'卸下后 F'+book.slot+' 空置':'恢复'+arts.base[book.slot-1];
-    const action=remove?after:equipped?'替换'+equipped.name:'装入 F'+book.slot;
-    return {id:(remove?'unread-':'read-')+id,bookId:id,remove,
-      section:'books',price:0,disabled:'',name:(remove?'卸下 · ':'装上 · ')+book.name,
-      desc:action+'，本局可随时换回。'+book.desc};
+    const at=selected.indexOf(id),remove=at>=0;
+    const k=remove?at:book.spell&&r.learning?root.FogLearn.emptySlot(r,book):book.slot-1;
+    const choose=k<0,old=arts.byId[selected[k]];
+    const after=r.learning&&k>=2?'卸下后 F'+(k+1)+' 空置':'恢复'+arts.base[k];
+    const action=remove?after:choose?'F3–F5 已满，请在招式录选择替换位置':old?'替换'+old.name:'装入 F'+(k+1);
+    return {id:(remove?'unread-':'read-')+id,bookId:id,remove,k,choose,
+      section:'books',price:0,disabled:'',tag:book.zone+' · '+(remove?'F'+(k+1):book.label),
+      name:(remove?'卸下 · ':choose?'换招 · ':'装上 · ')+book.name,
+      desc:action+'，本局可随时换回。'+description(r,book)};
   }).sort((a,b)=>books[a.bookId].slot-books[b.bookId].slot);
 }
 function apply(r,offer){
   const selected=offers(r).find(o=>o.id===offer?.id);
-  if(!selected||selected.disabled)return false;
-  const {bookId,remove}=selected;
-  if(!remove)return arts.equip(r,bookId);
-  r.arts=arts.selected(r);r.arts[books[bookId].slot-1]=null;
-  return true
+  if(!selected||selected.disabled||selected.choose)return false;
+  const {bookId,remove,k}=selected;
+  if(!remove)return arts.equip(r,bookId,k);
+  return arts.clearSlot(r,k)
 }
-root.FogManuals=Object.freeze({books,stock,owned,current,learn,offers,apply});
+root.FogManuals=Object.freeze({books,stock,seaStock,owned,current,learn,offers,apply,description,resolve,known,onShelf});
 })(typeof window==='undefined'?globalThis:window);
 
 if(window.FogGear && window.RELICS){
@@ -1442,18 +2119,44 @@ root.FogTales={regions,echoes,encounters,chains,sync,view,decide};
 })(window);
 
 // 署名：Codex（OpenAI）｜2026-12-25｜第三至五幕守闸者、回放顺序、五幕世界选择的战斗效果。
+// 署名：Codex（OpenAI）｜2026-12-27｜按 E/G 契约统一远海成长，调整三闸生命、热浪双响与炉锤、钟匠加压和鲸的常规重击。
+// 署名：Codex（OpenAI）｜2026-12-27｜兼容旧引擎新开战快照，已接入统一成长的版本直接跳过，不重算旧档。
 (function(root){
 'use strict';
-// 旧设计表里的三位后期首领已含幕次成长，血量、攻击只乘一次难度倍率。
+// count 仍是实际驱雾数，extra 供下一格预览。先算等效步数，再由引擎处理难度、组队和污染。
+function growth(r,extra=0,base={}){
+ const count=r.training?0:Math.max(0,r.tiles.length-1+extra);
+ const g=count<=12?count:Math.min(21,12+(count-12)/2);
+ return {count,hp:1+(base.hpGrowth??.035)*g,damage:1+(base.damageGrowth??.018)*g}
+}
+// 三闸已含幕次成长，血量、攻击只乘一次难度倍率。
 const roster={
- furnaceLord:{name:'熔炉守卫',hp:128,caption:'第三道闸 · 封窑',tip:'封窑会加甲，打破护甲可取消下一次热浪的强化。'},
- clockmaker:{name:'逆时钟匠',hp:152,caption:'第四道闸 · 逆时',tip:'预告后续两招。短针 8 秒，长针 14 秒，留好举盾所需的充能。'},
- whale:{name:'吞雾鲸',hp:184,caption:'归航钟 · 雾海尽头',tip:'半血后接着当前招式回放落锚、封窑，血量不重置。'}
+ furnaceLord:{name:'熔炉守卫',hp:160,caption:'第三道闸 · 封窑',tip:'封窑后热浪连打两次，间隔 1.5 秒。首响前破甲能削弱两击，接着留盾挡炉锤。'},
+ clockmaker:{name:'逆时钟匠',hp:200,caption:'第四道闸 · 逆时',tip:'短针 8 秒，长针 14 秒。首对长短针走完后，长针加重。按预告的两招留盾。'},
+ whale:{name:'吞雾鲸',hp:250,caption:'归航钟 · 雾海尽头',tip:'换气 10 秒，深潜 13 秒打得更重。半血后先结清当前招，再回放落锚和封窑，不回满生命。'}
 };
 const gates={6:'boss',12:'hawks',18:'furnaceLord',24:'clockmaker',30:'whale'};
 const is=kind=>Object.hasOwn(roster,kind);
 const main=kind=>kind==='boss'||kind==='hawks'||is(kind);
+// C 组统一入口为 engine.js 的 growth(r,extra) 首行 if(deep?.growth)return deep.growth(r,extra,base);
+// 旧版在创建快照后才调用 start。仅在这个时点校正旧版的线性结果，开战加成尚未触发。
+function alignOpening(r,b){
+ if(!b.growth||!r.tiles||(!r.training&&r.tiles.length<=13))return;
+ const rules=root.gameData?.rules,scale=growth(r,0,rules?.base);
+ if(b.growth.hp===scale.hp&&b.growth.damage===scale.damage)return;
+ b.growth=scale;
+ if(main(b.enemy))return;
+ const level=rules?.levels?.[r.level-1];
+ if(!level)return;
+ const group=[0,1,.82,.70][b.foes.length];
+ for(const foe of b.foes){
+   const hp=root.FogBeasts?.[foe.kind]?.hp??32;
+   const single=Math.round(hp*scale.hp*level.hp);
+   foe.hp=foe.max=Math.max(1,Math.round(single*group*(b.elite?1.2:1)))
+ }
+}
 function start(r,b){
+ alignOpening(r,b);
  if(!main(b.enemy)||b.enemy==='boss')return;
  const k=b.enemy==='hawks'?2:b.enemy==='furnaceLord'?3:b.enemy==='clockmaker'?4:5;
  const boon=(!r.training&&r.sea?.boons?.[k])||null;
@@ -1462,25 +2165,25 @@ function start(r,b){
  if(b.enemy==='clockmaker')s.queue=boon==='clock'?['短针','长针']:['长针','短针'];
  if(b.enemy==='whale')s.replay=0
 }
-const needle=n=>n==='长针'?['长针',14,24]:['短针',8,10];
+const needle=(n,turn)=>n==='长针'?['长针',14,turn<=2?24:40]:['短针',8,22];
 function choose(b,e,rnd){
  const s=b.deep;
  if(b.enemy==='clockmaker'){
    const current=s.queue.shift();
    // 抽好一对才排进队列。截频和读档都不会重排已经公开的两招。
    if(s.queue.length<2)s.queue.push(...(rnd<.5?['短针','长针']:['长针','短针']));
-   return needle(current)
+   return needle(current,e.turn)
  }
  if(b.enemy==='furnaceLord'){
    if(e.intent?.name==='封窑')return ['热浪',10,e.armor?18:14];
-   if(e.turn===1||rnd<.5||e.intent?.name==='热浪'&&s.hotCount>=2)return ['封窑',8,0,'armor'];
-   return ['热浪',10,14]
+   if(e.intent?.name==='热浪')return ['炉锤',8,32];
+   return ['封窑',8,0,'armor']
  }
  if(s.replay===1){s.replay=2;return ['回放·落锚',12+(s.boon===1?3:0),18]}
  if(s.replay===2){s.replay=3;return ['回放·封窑',8,0,'armor']}
  const extra=s.replay===3&&s.boon===6?4:0;
  if(s.replay===3)s.replay=4;
- return rnd<.5?['换气',10+extra,14]:['深潜',13+extra,22]
+ return rnd<.5?['换气',10+extra,32]:['深潜',13+extra,44]
 }
 function decorate(b,e,m,i,mult){
  const s=b.deep;if(!s)return;
@@ -1492,11 +2195,10 @@ function decorate(b,e,m,i,mult){
  }else if(m.effect==='armor'){
    const cold=b.enemy==='furnaceLord'?s.boon==='cool'&&!s.chilled:s.boon===3;
    m.armorAward=cold?8:16;
-   if(cold)s.chilled=true;
-   s.hotCount=0
+   if(cold)s.chilled=true
  }else if(m.name==='热浪'){
-   s.hotCount=(s.hotCount||0)+1;
-   if(e.armor>0&&s.hotCount===1&&m.damage===Math.round(18*mult))m.sealedDamage=Math.round(14*mult)
+   m.ring=1;m.repeatCount=2;m.gap=1.5;
+   if(e.armor>0)m.sealedDamage=Math.round(14*mult)
  }else if(m.name==='回放·落锚'&&s.boon===2)m.damage=Math.max(0,m.damage-6)
 }
 // 挡风帆挡的是第一记实际打出的风刃。打断、延时或击败领头隼时，预告要转给另一只。
@@ -1513,7 +2215,8 @@ function check(r,b){
  const s=b.deep;if(!s||r.hp<=0||b.over)return;
  if(b.enemy==='hawks')return gust(b);
  const e=b.foes[0];
- if(e.left>1e-8&&e.intent?.sealedDamage!=null&&!e.armor&&!e.intent.broken){
+ // 引擎在首响落下时自然清甲。余响沿用首响伤害，不把自然清甲当成一次破甲。
+ if(e.left>1e-8&&e.intent?.sealedDamage!=null&&e.intent.ring!==2&&!e.armor&&!e.intent.broken){
    e.intent.damage=e.intent.sealedDamage;e.intent.broken=true
  }
  // 不打断已经读条的技能。半血时排入两个回忆，封窑落地后再恢复常规招式。
@@ -1545,9 +2248,13 @@ function label(b,e,text){
  if(b.enemy==='whale'&&b.deep?.replay===1)return text+' · 将回放';
  return text
 }
-root.FogDeep={roster,gates,is,main,start,choose,decorate,check,preview,protect,label};
+root.FogDeep={roster,gates,is,main,growth,start,choose,decorate,check,preview,protect,label};
 })(typeof window==='undefined'?globalThis:window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜按摊位所在格接入技能书目录，保留旧货架、售罄记录和 L 键提示。
+// 署名：Codex（OpenAI）｜2026-12-26｜修正购书后的领悟快捷键提示为 L。
+// 署名：Codex（OpenAI）｜2026-12-26｜第三至五幕异乡书位优先出售本区远海法术，保留旧货架的售罄与换货记录。
+// 署名：Codex（OpenAI）｜2026-12-26｜商队法术按可选栏位显示，按冒险语种展示短句，首箱未开时为营地保留火球术。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 商队避免重复售书，区分待领悟、已领悟和保留中的奖励。
 // 署名：Codex（OpenAI）｜2026-12-25｜接入 v0.12.0 出发资格、旧物柜约定和研习过滤。
 // 署名：Codex（OpenAI）｜2026-12-25｜雾路商队。商人排期、独立货架、委托、换货及柜台结算。
@@ -1617,6 +2324,7 @@ root.createMarket=function(G,P){
  function init(r){
    const s=r.trade??={};
    s.shops??={};s.scrap??=0;s.log??=[];s.orders??={};s.revision??=0;
+   if(Array.isArray(s.books))s.books=M.known(r);
    root.FogCrew.pool(r,G);
    return s
  }
@@ -1638,7 +2346,8 @@ root.createMarket=function(G,P){
    const customer=gear.filter(o=>o.biome===m.biome);
    choose('gear',(primary.length?primary:customer.length?customer:gear).map(o=>o.id));
    // 已领悟、待学习或列入待选奖励的招式不再上架。同一招不会同时占用两处位置。
-   const books=Object.values(M.books).filter(b=>!M.owned(r,b.id));
+   const books=Object.values(M.books).filter(b=>b.biome<8&&!M.owned(r,b.id)&&
+     (!r.learning||r.tiles[0].chest||b.id!==root.FogLearn.firstBook));
    const domestic=books.filter(b=>b.biome===m.biome);
    const home=localShop&&roll===0?domestic.filter(b=>b.slot===local[m.biome][7]):[];
    const suggested=books.filter(b=>b.id!==goods.otherBook);
@@ -1647,7 +2356,8 @@ root.createMarket=function(G,P){
    const alternate=books.filter(b=>b.id!==goods.localBook);
    const foreign=alternate.filter(b=>b.biome!==m.biome),abroad=foreign.length?foreign:alternate;
    const other=abroad.filter(b=>b.slot!==M.books[goods.localBook]?.slot);
-   choose('otherBook',(other.length?other:abroad).map(b=>b.id));
+   const sea=root.FogLearn.seaSpells(r,m.tile,'merchant');
+   choose('otherBook',(sea.length?sea:other.length?other:abroad).map(b=>b.id));
    choose('relic',r.relicPool.filter(id=>F.relicAllowed(r,id)&&!r.relics.includes(id)));
    choose('provision',!roll&&(!m.tile||m.tile%6===5)?['potion']:
      (m.tile?['potion','metal','spark','ticket']:['potion','spark','ticket']));
@@ -1661,9 +2371,17 @@ root.createMarket=function(G,P){
  function open(r){
    const m=nearby(r);if(!m)return null;
    const s=init(r);
-   if(!s.shops[m.id]){
+   const existing=s.shops[m.id];
+   if(!existing){
      const store={goods:{},sold:{},roll:0,seen:[]};
      fill(r,m,store);s.shops[m.id]=store
+   }else{
+     // 旧货架原位换号，不重抽、不补货，保留原来的购买记录与剩余换货次数。
+     for(const k of ['localBook','otherBook']){
+       const id=M.resolve(existing.goods[k]);
+       if(M.books[id])existing.goods[k]=id
+     }
+     existing.seen=Array.isArray(existing.seen)?existing.seen.map(M.resolve):[]
    }
    return m
  }
@@ -1686,11 +2404,13 @@ root.createMarket=function(G,P){
      else if(!F.relicAllowed(r,id))o.disabled='本局不可交易';
      else if(!r.relicPool.includes(id))o.disabled='已移出本局候选'
    }else if(key.endsWith('Book')){
-     const b=M.books[id];o.name=b.name;o.bookId=id;o.tag=b.zone+' · F'+b.slot;
+     const b=M.books[id];o.name=b.name;o.bookId=id;o.tag=b.zone+' · '+b.label;
      const recommended=isLocal&&key==='localBook';
      if(recommended)o.tag='荐书 · '+o.tag;
-     o.base=b.price;o.price=recommended?b.price-6:b.price;o.desc=b.desc;
-     if(M.owned(r,id))o.disabled=!r.learning?'已经学会':r.learning.known.includes(id)?'已领悟':
+     else if(b.biome>=8)o.tag='远海 · '+o.tag;
+     o.base=b.price;o.price=recommended?b.price-6:b.price;o.desc=M.description(r,b);
+     if(id===root.FogLearn.firstBook&&r.learning&&!r.tiles[0].chest)o.disabled='请先领取营地首箱';
+     else if(M.owned(r,id))o.disabled=!r.learning?'已经学会':r.learning.known.includes(id)?'已领悟':
        r.learning.books.includes(id)?'已收入待学书卷':'已在待选奖励中'
    }else{
      const [name,cost,bonus]=id==='regional'?local[m.biome].slice(4):supply[id];
@@ -1726,7 +2446,8 @@ root.createMarket=function(G,P){
    const list=[];
    if(m&&s?.shops?.[m.id]){
      const store=s.shops[m.id];
-     for(const [key,id] of Object.entries(store.goods)){
+     for(const [key,raw] of Object.entries(store.goods)){
+       const id=key.endsWith('Book')?M.resolve(raw):raw;
        if(!id)continue;
        // 在其他地区获得了已陈列的商品时保留原价与库存记录，禁用重复购买。
        if(key==='gear'&&!Object.prototype.propertyIsEnumerable.call(A.items,id))continue;
@@ -1773,7 +2494,7 @@ root.createMarket=function(G,P){
        info=r.pack.items[o.relicId]?'已装入背包':'已收入备用栏'
      }else if(o.bookId){
        if(!M.learn(r,o.bookId))return false;
-       info=r.learning?'已收书 · 去技能书架或按 K 领悟':'已装入 F'+M.books[o.bookId].slot+' · 可在书架换招'
+       info=r.learning?'已收书 · 按 L 领悟':'已装入 F'+M.books[o.bookId].slot+' · 可在书架换招'
      }else{
        const bonus=o.mystery?G.mix([{scrap:1},{scrap:1},{scrap:3},{scrap:1,ticket:2}],r.seed,m.id,'sealed')[0]:o.bonus;
        const hpBefore=r.hp;
@@ -1802,9 +2523,22 @@ root.createMarket=function(G,P){
 })(window);
 
 // 署名：Codex（OpenAI）｜2026-12-25｜八地生态名册及按编号检索，保留设计来源和预留标记。
-window.FogFauna={"credit":"署名：Codex（OpenAI）｜2026-12-25｜《逃出迷雾禁区》怪物系统设计 02。仅供策划与制作交接，样词来自项目待审校分级词库。","version":"02","basis":"v0.11.0 开发源码与 v0.8 远期首领草案","zones":[{"zone":"雨杉林","site":"听雨钟楼","title":"树根里有第三声","ecology":"掉下的空杉果先被獾当木槌，又被鼯当弹丸。雨一来，睡鼠把果壳倒扣在沟里，声音就顺着根系传进了鼓腔。","sign":"在林道外缘找成对深坑，再看看树梢被剥空的果荚。","clue":"读钟楼记录后跟着睡鼠听一遍，也可以摸倒扣的果壳看三道水痕。","returnScene":"旧路的树根鼓起，留下一条空心杉小径。鹿角碰钟时，大杉从地下回它第三声。","souvenir":"一块有双爪印的鼓皮","pilot":"M09","partners":["moss","moss","moss","moss"],"cue":"树冠的果壳张开，第一击把杉果打回去。","representative":"M01","ids":{"M":["M01","M09","M10","M11","M12"],"R":["R03"],"E":["E02"],"X":["X01"],"L":["L01"]}},{"zone":"盐潮滩","site":"双闸晒盐场","title":"一座岛在退潮","ecology":"双钟螺用潮鸣催小螺归巢，描潮鲎循着声音描线。系缆鳐把空绳拴在母螺背上的盐田，整座岛被挪到了岸边。","sign":"在闸外辨认平行拖痕。绳索绕过桩脚却没有系紧。","clue":"读尺后请描潮鲎画桥，也可把散绳铺回潮线，比对两条弯曲的旧痕。","returnScene":"返程的浅水里多出一座会呼吸的小岛，螺壳上的两枚海珠先后滚动。","souvenir":"一枚会响的盐扣","pilot":"M15","partners":["moth","moth","moth","moth"],"cue":"绳圈套谁就先打谁，另一个目标仍留在视线内。","representative":"M02","ids":{"M":["M02","M13","M14","M15","M16"],"R":["R04"],"E":["E03"],"X":["X02"],"L":["L02"]}},{"zone":"赤陶坡","site":"双口龙窑","title":"泥碗在唱和声","ecology":"拉坯獭做碗，传砖猴从窑口往外运。被它们挑剩的裂碗没人要，陶母把这些独一无二的声音烧进了自己的背。","sign":"沿一行偏心泥圈走到碎碗堆，找带指印的断口。","clue":"看犰狳压出岔路泥模，或把两半裂碗扣在废砖上。两边烟会暂时反向。","returnScene":"墙外排成一列的小泥脸都朝向废窑，最走音的那只负责起头。","souvenir":"一只会唱跑调的碗","pilot":"M19","partners":["moth","moth","moth","moth"],"cue":"递出的砖提前亮在未来的攻击条上，截断接力。","representative":"M04","ids":{"M":["M04","M17","M18","M19","M20"],"R":["R05"],"E":["E01"],"X":["X03"],"L":["L03"]}},{"zone":"灯芯泽","site":"四盏引灯廊","title":"没有乘客的渡船","ecology":"剪芯螳剪短的灯芯让水黾捡去折灯。鱼会把最后两盏灯连起来，渡婆沿着亮线寻找迟迟没回岸的空船。","sign":"观察两枚灯影之间忽明忽暗的水线。","clue":"跟纸灯看一次联动，或用岸边脱落的芦穗拨开倒影。浮叶下露出半块船牌。","returnScene":"回到旧廊时，指向码头的灯已转向水面。渡船慢慢靠近，却没有靠岸。","souvenir":"一盏倒着照的船灯","pilot":"M22","partners":["moss","moss","moss","moss"],"cue":"第一次伤害全挡，下次攻击的箭头立刻朝向水黾。","representative":"M03","ids":{"M":["M03","M21","M22","M23","M24"],"R":["R06"],"E":["E04"],"X":["X04"],"L":["L04"]}},{"zone":"风车原","site":"双帆引风站","title":"看不见的鲸道","ecology":"剪穗螳清出草道，滚帆羊把它压平。追袖鼬在道口等风，牧鲸穿过时，躲进草窝的种子会飞到下一座山上。","sign":"顺着草辙找到没有脚印的一段，抬头看一条逆风的影子。","clue":"让鼬展示风袖，或把一撮蒲绒扔到草道上。绒球会先沉再升。","returnScene":"旧风车停转半拍，风帆下掠过一块会唱歌的阴影，空地的地锚被拉紧。","souvenir":"一缕不会落地的绒","pilot":"M28","partners":["moss","moth","moss","moth"],"cue":"升到满能的一刻气囊瘪下去，让玩家看见多出的五秒。","representative":"M05","ids":{"M":["M05","M25","M26","M27","M28"],"R":["R07"],"E":["E05"],"X":["X05"],"L":["L05"]}},{"zone":"旧港","site":"双轨吊装场","title":"一票没上船的货","ecology":"秤尾鼠偷走砝码，理货八爪鱼补了一笔。鸥沿着错误的重量追回货签，蜗牛却已经带着整只空箱去排队了。","sign":"看磅房外的两道弧痕和木桩上多出来的那一笔。","clue":"跟鸥读货签，或把空钩放到废磅旁比重。单上写着「空」，吊索仍在绷紧。","returnScene":"沿原路返回，水边的吊斗一只刻空圈，一只刻三道杠。船坞深处传来两声试吊铃。","souvenir":"一张收货人签了两遍的空单","pilot":"M31","partners":["crab","crab","crab","crab"],"cue":"货签挂在潮壳蟹身上，先打蟹能把两边的血线一起压低。","representative":"M06","ids":{"M":["M06","M29","M30","M31","M32"],"R":["R01"],"E":["E06"],"X":["X06"],"L":["L06"]}},{"zone":"晶辉洞","site":"三棱采光井","title":"照不到的第七节","ecology":"棱镜貂把光打上井壁，补棱蚌修好碎面，盲鳗用背鳍一节节摸过去。唯独第七段总是空的，那里藏着一颗真头。","sign":"沿碎晶的修补痕走一圈，找不随视角改变的黑缝。","clue":"请盲鳗描一次亮柱，也可将地上的无光蜕片覆上废镜，看缺掉的轮廓。","returnScene":"再来时六个反光点依次闭眼。采光井后，第七个没有倒影的孔终于张开。","souvenir":"一片有体温的旧蜕","pilot":"M36","partners":["moss","moss","moss","moss"],"cue":"充能奇偶变化要在读条上同步报出实际伤害。","representative":"M07","ids":{"M":["M07","M33","M34","M35","M36"],"R":["R08"],"E":["E07"],"X":["X07"],"L":["L07"]}},{"zone":"灰烬炉","site":"余压泵房","title":"最后一壶热水","ecology":"鼓炉蟾把热气送进风门，送炭鼬沿管道传炭。拾炭貘专挑冷的捡，它每叼走一块，总管的茶壶就往下沉一点。","sign":"在泵房后找扇形空白区和三枚方形炭印。","clue":"炉稳后跟随貘，或用废管口的一缕灰试气。灰会被吸进墙后。","returnScene":"回程能听到水开声。另一条小路尽头，六条腿各守着一只杯子。","souvenir":"一只总装不满的茶杯","pilot":"M39","partners":["moth","moth","moth","moth"],"cue":"持炭者头顶有方炭，两次传递后自动熄灭，转火有收益。","representative":"M08","ids":{"M":["M08","M37","M38","M39","M40"],"R":["R02"],"E":["E08"],"X":["X08"],"L":["L08"]}}],"entries":[{"id":"M01","name":"叩木獾","zone":"雨杉林","role":"拆双槌","hp":32,"look":"两只空心杉果套住前爪，落槌后露出短爪。","field":"循两长一短的空响找到它。左右杉果会在树上留下不同的凹痕。","a":"举槌，10 秒打 18。主目标轻击每次拆一槌，依次减为 12、6。","b":"探爪，9 秒打 10。","counter":"先点獾再轻击两次，脱掉的槌也是减伤标记。","pool":"苔团","words":["knock","wood","tree"],"tip":"左爪负责敲门，右爪负责问怎么还没开。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M09","name":"弹果鼯","zone":"雨杉林","role":"抢摘首果","hp":32,"look":"三角翼膜撑成弹弓，胸口兜着一枚比脑袋还大的杉果。","field":"树根散着裂成果瓣的壳，抬头能看见它从两树间斜滑到林道外沿。","a":"绷弦，10 秒打 14。绷弦中首次对它的主目标攻击额外打 8，果壳随即弹飞。","b":"蹬枝，8 秒打 9，再从枝头摘一枚杉果。","counter":"先轻击把杉果弹回去，或攒三能让过载连同果壳一起命中。","pool":"苔团","words":["branch","glide","seed"],"tip":"它负责把种子送到远方。至于哪边算远方，常由路人决定。","type":"地方怪","phase":"新增设计","levels":[2,3,2],"ally":"moss","pilot":true},{"id":"M10","name":"檐沟甲","zone":"雨杉林","role":"余盾反弹","hp":34,"look":"穿山甲的背鳞像三层屋檐，蜷起后只剩一枚竖立的杉果。","field":"离开钟楼水沟的圆形泥辙在坡底折返，它每滚一趟就甩掉一圈水珠。","a":"滚檐，9 秒打 9。若被盾全挡，按这一击后剩余盾值反受等量伤害，最多 8，不扣余盾。","b":"扫尾，9 秒打 12，不会反弹。","counter":"留一面完整的基础盾接滚檐。若盾已残，直接抢攻也能取胜。","pool":"苔团","words":["mud","drop","hill"],"tip":"钟楼每年检修三次檐沟，第三次通常是把它请出来。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moss","pilot":false},{"id":"M11","name":"嫁枝鹭","zone":"雨杉林","role":"抢断救援","hp":28,"look":"弯喙叼着嫩枝，单脚托起用半枚杉果做成的树脂碗。","field":"一颗颗琥珀色树脂滴到树洞边，它低头为附近受伤的兽类挑掉木刺。","a":"补枝，10 秒后给起手时生命最低的同伴回 8 血。独处时给自己回，标记目标已死则落空。","b":"挑刺，8 秒打 11。","counter":"先打鹭，让满血同伴白挨一次包扎。同伴残血时可抢先击败它。","pool":"苔团","words":["heal","root","grow"],"tip":"每次出诊都送一棵树。拔完刺，顺手就把它栽下了。","type":"地方怪","phase":"新增设计","levels":[3,2,1],"ally":"moss","pilot":false},{"id":"M12","name":"藏冬鸡","zone":"雨杉林","role":"借存充能","hp":36,"look":"球形嗉囊裹着一圈果鳞，头顶翘起一撮像钥匙的羽毛。","field":"杉根旁有一溜新刨的小坑，它倒退着埋果，走两步又回来数一次。","a":"藏冬，12 秒打 15。每战仅存一次，把本招期间满能答对溢出的 1 能放入果囊。","b":"开仓，9 秒打 10。若有存能，本招内玩家首次花能后返还 1 能，未领则清空。","counter":"带着开局充能时可存一次溢出，再举盾等开仓。没有余能就照常抢攻。","pool":"苔团","words":["chicken","save","hide"],"tip":"据说雨杉林一半的树，都长在它忘记密码的粮仓上。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"R03","name":"檐沟睡鼠","zone":"雨杉林","role":"回听音序","hp":28,"look":"折成小雨槽的耳廓下，三颗松脂珠沿尾巴排开。","field":"沿落叶上的圆水印找到睡鼠。读过钟楼记录后，选观察可让尾珠按已知音序发声并显示刻痕。","a":"甩露 9 秒打 8。若护盾挡住至少 1 点，尾珠挂在盾上，下一招失去水珠。","b":"弹珠 10 秒打 13。水珠已掉时改为打 7，下次甩露重新接水。","counter":"开盾接露后可放心攒能。它每轮只挂一回珠，不会干扰下一次举盾。","pool":"苔团","words":["rain","leaf","drop"],"tip":"钟楼请它当过闹钟。头一天，它比全村晚醒了两小时。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X01","name":"已读鸮","zone":"雨杉林","role":"让它先回","hp":30,"look":"眼圈像两枚对勾。嘴里始终叼着那张没寄出的叶片。","field":"在回音树桩上敲一下，出现两个对勾。选「留个空白」，它把叶片塞回树洞，背面正是你的敲击声谱。","a":"已读，9 秒打 8。期间若玩家没有使用攻击技能，叶片翻面。","b":"回信，10 秒打 12。叶片翻面时改成它自己失去 12 血。","counter":"可以正常答题、举盾和治疗。第一条忍住不攻击，等它回信再打。","pool":"苔团","words":["silent","wait","knock"],"tip":"它不是没回。它把草稿攒到明年春天才发芽。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E02","name":"驮钟鹿","zone":"雨杉林","role":"双响削角","hp":56,"look":"枝角间悬着两枚警钟，先后摆动。","field":"钟楼下的低枝挂满旧钟绳。鹿只在支路等候。","a":"巡夜，9 秒与 10.5 秒各打 6。两响均被全挡时削弱次招。","b":"角撞，12 秒打 18。上次两响均挡住则改打 10。","counter":"第一响前约 1 秒开盾，兼顾两响，接下来一轮留能反击。","pool":"苔团","words":["clock","forest","watch"],"tip":"静音巡夜的提议已经通过。负责解铃的人还没回来。","type":"支路精英","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L01","name":"年轮司鼓","zone":"雨杉林","role":"拆槌留拍","hp":76,"look":"朽木长成的熊，前臂各套一截中空老杉，胸腔里吊着一圈年轮。","field":"两枚树桩互相应答，沿树根走到空心大杉，选「合奏」。先敲空鼓也能看完仪式。","a":"一阶段按双槌、回声循环。双槌 12 秒打 20，主目标轻击每次拆一边减 6，最多两次。回声 9 秒打 10。","b":"半血后改为齐鸣、余震循环。齐鸣 10 秒和 11.5 秒各打 8。余震 12 秒打 18，每全挡一响减 5。","counter":"上半拆槌，下半留盾。按基础值算，15 点盾不足以全吃两次 8，挡住一响就能减弱余震。","pool":"苔团","words":["forest","beat","wood"],"tip":"树根替它上过三百年鼓课。最后一次点名，整座山都到了。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M02","name":"双钟螺","zone":"盐潮滩","role":"一盾两响","hp":32,"look":"高低两层螺壳共用腹足，两枚珠舌一前一后摆动。","field":"滩上只有一道爬痕，听起来却像两只怪在接近。","a":"潮鸣，8 秒与 9.5 秒各打 6。首响落下后不再接受本次截频。","b":"推浪，10 秒打 9。","counter":"在第一响前约 1 秒举盾，三秒盾可以盖住两次落点。","pool":"潮壳蟹","words":["loud","wave","coast"],"tip":"涨潮闹钟有两个按钮。一个响，另一个再响一次。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M13","name":"盐锋虾","zone":"盐潮滩","role":"压低血线","hp":34,"look":"一只前螯长成半月盐刃，另一只小螯拖着生锈的潮钟舌。","field":"东侧浅滩留着一道深沟和一列细点，潮水退后它沿沟磨刃。","a":"开潮，11 秒打 18。起手时或读条中生命不超过一半，盐刃折断，本击改打 6。","b":"磨钳，9 秒打 9。","counter":"看它血条中线，算好两次轻击够不够折刃。打不进半血就先举盾。","pool":"潮壳蟹","words":["salt","knife","tide"],"tip":"它每晚把刀磨得薄如纸。东闸守夜人管这道工序叫自助拆刃。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moth","pilot":false},{"id":"M14","name":"扣钟鲎","zone":"盐潮滩","role":"挡住结壳","hp":31,"look":"铜钟似的扁圆背甲贴住沙面，长尾从钟沿弯成一根上弦杆。","field":"东闸背风处有半圆形盐圈，长尾扫过圈口时露出钟底的爪。","a":"扣沙，8 秒打 8。此击若未被盾全挡，鲎将沙压实，结算后获得 10 甲。","b":"翻钟，11 秒打 14，出手前余甲散落。","counter":"早挡可省掉破甲的工夫。若它已经结壳，可截频清甲，或等翻钟后再放过载。","pool":"潮壳蟹","words":["sand","shell","shallow"],"tip":"沙滩上最后一个倒扣着的桶，经常会自己走回海里。","type":"地方怪","phase":"新增设计","levels":[1,2,2],"ally":"moth","pilot":false},{"id":"M15","name":"系缆鳐","zone":"盐潮滩","role":"选敌拆索","hp":32,"look":"菱形双翼撑起半张旧帆，尾部的活绳套穿过一只小潮钟。","field":"盐池东沿有两道并行的浅划痕，它会绕巡逻同伴游一周再折返。","a":"绞缆，11 秒打 16。套住一名同伴，独处时套自己。被套者受主目标攻击或阵亡即松索，本击降为 6。","b":"抖帆，8 秒打 10。上轮的绳套不保留。","counter":"先打绳圈标出的目标，再转向鳐。分击无法松索。","pool":"潮壳蟹","words":["rope","sail","tie"],"tip":"港里给它开过一回工钱，后来发现它每个结都打在同事身上。","type":"地方怪","phase":"新增设计","levels":[1,2,1],"ally":"moth","pilot":true},{"id":"M16","name":"漏盐鹈","zone":"盐潮滩","role":"截频泄盐","hp":35,"look":"长喙底下垂着沙漏形喉袋，袋口别着一枚开裂的钟扣。","field":"东桥外的脚印之间有一条白盐细线，停步时它会把漏出的盐铲回嘴里。","a":"满袋，12 秒打 20。若玩家对本招成功截频，袋口松脱，本击降为 5，仍按正常规则延时。","b":"空喙，8 秒打 8。","counter":"可花两能截频，换来低伤害和更多答题时间。若快能斩杀，也可省能直接过载。","pool":"潮壳蟹","words":["pour","bag","delay"],"tip":"装船净重永远对不上。它坚持说，起飞时盐确实都在。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moth","pilot":false},{"id":"R04","name":"描潮鲎","zone":"盐潮滩","role":"试探桥路","hp":34,"look":"墨盘似的半圆背甲拖着一根羽毛笔形长尾。","field":"标尺旁有细长墨迹。读尺后选一座桥，它会在沙上画出该桥的走向和巡逻侧，水位保持原样。","a":"泼墨 10 秒打 9。尾尖在自己的背甲上画一圈墨线。","b":"描边 11 秒打 12。开招时获 6 甲，余甲在出手前随墨线洗去。","counter":"第一轮趁墨未干先攻。若它已披甲，轻击即可打穿，或留能等退潮。","pool":"潮壳蟹","words":["sand","coast","cross"],"tip":"它画过一张完整的海图。涨潮后，只剩一个比例尺。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X02","name":"漏勺魟","zone":"盐潮滩","role":"一击收网","hp":28,"look":"身上密布圆孔，尾巴拴着一只比它还小的漏勺。","field":"退潮沟边有一片连水都兜不住的浅网。选「捞月亮」，它沿着漏光游上来，叼走月亮底下那枚旧纽扣。","a":"打捞，10 秒打 10。举起带孔的网，首个对它的主目标轻击会将网翻过来。","b":"收网，8 秒得 12 甲。网已翻面则得 0 甲，并从网里掉出纽扣砸自己 6 血。","counter":"先轻击翻网，再积攒过载。它落下的纽扣不进入背包。","pool":"潮壳蟹","words":["sand","fish","water"],"tip":"今晚战果，海水三桶。到岸时只剩桶。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E03","name":"沉碇鳐","zone":"盐潮滩","role":"耗能卸重","hp":54,"look":"翼尖各压一枚石碇，脱落后露出月牙形缺口。","field":"晒盐池外沿拖着两条深沟。鳐只在沟尽头的废水车下翻身，不踏上堤道。","a":"拖潮 12 秒打 10。读条内玩家实耗每满 2 能，它就甩掉一枚石碇，每轮最多两枚。","b":"压浪 10 秒打 8，每枚剩余石碇加 6，最高打 20。下次拖潮时重新挂碇。","counter":"两次轻击就能减掉一枚。三能过载后再开盾，可让下一浪只打 8。","pool":"潮壳蟹","words":["anchor","wave","sink"],"tip":"船长下过两次锚。第三次他决定把锚拴在船上。","type":"支路精英","phase":"新增设计","levels":[3,1,2],"ally":null,"pilot":false},{"id":"L02","name":"负岛母螺","zone":"盐潮滩","role":"潮线换挡","hp":80,"look":"壳顶是一小块干燥盐田，侧面两道潮线各悬一枚巨珠。","field":"沿背离海岸的潮痕走到搁浅盐岛。选「敲潮钟」请战，或选「把壳浇湿」看它下海。","a":"一阶段涨潮 10 秒打 14，若全挡或实际挡住至少 10 点，则次招退潮 9 秒落空，否则退潮打 9。","b":"半血后先退礁，8 秒得 12 甲。再起回涌，11 秒、12.5 秒各打 9，首响前主动破甲则两响锁定为各打 5。","counter":"上半挡首招，下半等甲落地再截频，最后用一面盾接两响。","pool":"潮壳蟹","words":["island","sea","rise"],"tip":"地图上这座岛的位置每天都在变。卖地图的已经改卖船票。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M04","name":"窑背兽","zone":"赤陶坡","role":"抢先爆发","hp":32,"look":"层层窑砖护住脊背，歪烟囱吐火星。","field":"先看坡顶一串歪斜的烟。烟停时它正准备掉头。","a":"焙烧，12 秒打 20。","b":"热气，9 秒打 8。","counter":"长读条先攒 3 能估算击杀。来不及就留 1 能挡焙烧。","pool":"潮壳蟹","words":["warm","temperature","cook"],"tip":"刚烤好的陶罐都有点歪。窑在跑。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M17","name":"拉坯獭","zone":"赤陶坡","role":"趁软抢攻","hp":32,"look":"扁尾顶起旋转陶盘，两爪托着一只边沿还在晃动的湿罐。","field":"东窑口散着偏心泥圈，它在砖堆后蹲下拉坯，受惊时端着盘子跑。","a":"拉坯，10 秒打 11。泥坯未干，期间每次以獭为主目标的轻击额外打 4。","b":"烧定，9 秒打 12。陶盘已硬，本招期间没有轻击加成。","counter":"趁泥软连打三次轻击，共 36 伤。若已烧硬，攒能过载或举盾等下一盘。","pool":"苔团","words":["soft","mud","clay"],"tip":"每个罐子都是孤品。主要是上一批还没来得及晾干。","type":"地方怪","phase":"新增设计","levels":[1,2,2],"ally":"moth","pilot":false},{"id":"M18","name":"撞窑羊","zone":"赤陶坡","role":"接撞破角","hp":36,"look":"方砖垒成两根短羊角，砖缝里夹着隔热的草绳。","field":"东拱外侧的废砖墙缺了两块方口，它每次后退都踩进同一对蹄印。","a":"顶梁，12 秒打 18。护盾实际挡住至少 10 点就震掉砖角。","b":"回顶，9 秒打 14。上一撞若已断角，改打 5。出手后再装角。","counter":"即使基础盾会漏掉一点伤害，接住重撞仍能化解下一次回顶。也可以趁长读条抢杀。","pool":"苔团","words":["stone","knock","rock"],"tip":"修窑的师傅从不问它撞坏了哪面墙，只问新门开在哪边。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M19","name":"传砖猴","zone":"赤陶坡","role":"阻断接力","hp":29,"look":"尾巴卷成吊钩，背后插着两片像翅膀的长窑砖。","field":"东侧砖垛总有一层错开半块，它蹲在高处等下方的同伴伸爪。","a":"递砖，9 秒后标记同伴接砖，下一次新起手的攻击加 5 基础伤，最高 20。独处时自接，目标阵亡则落空。","b":"甩钩，9 秒打 10。若独自接砖，此击打 15。","counter":"先杀猴或接砖者都能阻断递砖。砖未用完不叠加，不改变已经亮出的读条。","pool":"苔团","words":["monkey","give","hand"],"tip":"它找了份日结的活。东窑到西窑算一趟，西窑搬回来又算一趟。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":true},{"id":"M20","name":"吃灰鼹","zone":"赤陶坡","role":"凑整泄压","hp":33,"look":"扁鼻像风箱拉杆，背上的砖烟道排着两个能翻起的小盖。","field":"东窑砖堆下偶尔冒出两缕灰烟，隆起的土包会追着落灰的方向移动。","a":"憋灰，11 秒打 16。本招内累计实耗充能恰好达到 2 时开盖，本击固定降至 4。跳过 2 则无效。","b":"掘土，8 秒打 9。下轮憋灰重新计数。","counter":"两次轻击、轻击加举盾或一次普通截频都能开盖。若过载能击杀就不必凑数。","pool":"苔团","words":["dust","earth","soil"],"tip":"开窑时师傅们围着它等第二声喷嚏，等到的常常是午饭铃。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moth","pilot":false},{"id":"R05","name":"拓瓦犰狳","zone":"赤陶坡","role":"预演岔路","hp":36,"look":"背甲像一排弧瓦，肚皮下藏着两块能拼成砖拱的泥模。","field":"沿湿泥滚痕找到它。读过爆破注记后，可选一边看它压下泥模，另一边同步合拢，真墙不动。","a":"滚印 11 秒打 13。若玩家用轻击命中过它，本次滚印后留下一枚裂印。","b":"合瓦 9 秒打 8。无裂印时开招得 8 甲，有裂印则不获甲。出手前清除余甲和裂印。","counter":"开局先敲一记，留下裂印，也可直接攒能在滚印前击败它。","pool":"苔团","words":["mud","stone","dry"],"tip":"它拒绝在成品上留爪印，理由是刚洗过手。","type":"游荡怪","phase":"新增设计","levels":[2,1,1],"ally":null,"pilot":false},{"id":"X03","name":"撤回泥偶","zone":"赤陶坡","role":"挑一招留","hp":32,"look":"腹部一排湿泥手印，脑袋顶着弯箭头形的拉坯把手。","field":"在废坯台按下手印，再选「抹平」。泥偶很礼貌地伸出手，把你的指纹一个个按回原处。","a":"留痕，11 秒打 8。用泥版记下这段时间最后一次主目标攻击是轻击还是过载。","b":"撤回，9 秒。轻击印使它自损 8，过载印使它得 8 甲，空白则拍地打 8。原攻击一律有效。","counter":"在留痕结束前补一记轻击。无须放弃此前的过载。","pool":"苔团","words":["hand","earth","repeat"],"tip":"对方撤回了一条消息，并留下了八百块砖。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E01","name":"守财蜥","zone":"赤陶坡","role":"留能验资","hp":56,"look":"颈扇露出三枚方孔铸币，双手向前摊开。","field":"窑后散落三枚不肯离开阴影的铜钱。选择挑战才开战。","a":"验资，10 秒打 12。结算时玩家存活且至少有 3 能，蜥自身失去 12 血。","b":"扫尾，10 秒打 14。","counter":"有 4 能可花 1 能举盾。剩 3 能时比较承伤与保命，别为反伤倒下。","pool":"潮壳蟹","words":["wealth","budget","rich"],"tip":"它只看余额，至今没成交过一笔。","type":"支路精英","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L03","name":"百窑陶母","zone":"赤陶坡","role":"选烧何物","hp":84,"look":"一座嵌满小陶脸的移动陶窑，左右手各托一只未烧的泥碗。","field":"烟从废窑底下往地里钻。将裂碗扣在地上可听见合唱，选「开窑」后才开战。","a":"一阶段塑形 12 秒打 12，记下本条首次攻击。接着上釉 9 秒，记到轻击得 4 甲，其余得 12 甲。","b":"半血后反烧 12 秒打 20，首次攻击是过载则减为 8。接下来摔碗 9 秒打 10。","counter":"前半用轻击开场节约破甲成本，后半攒够过载再碰它。两种首击提示分别是小碗和大碗。","pool":"苔团","words":["oven","pot","heat"],"tip":"每张脸都坚持说自己才是原作。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M03","name":"缝灯蛛","zone":"灯芯泽","role":"先断丝","hp":32,"look":"腹部像亮灯囊，丝线两端各有一枚同形绳结。","field":"一条发亮的丝在芦苇间移动，线尽头总有另一盏灯。","a":"牵丝刺，8 秒打 8。起手给同伴套 12 点丝幕，独处套自己。","b":"挑灯，9 秒打 10。","counter":"选中蛛作主目标，轻击一次断丝，再决定是否换靶。","pool":"引路蛾","words":["lamp","silk","connect"],"tip":"它给所有人补灯，唯独自己的灯一直漏。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M21","name":"剪芯螳","zone":"灯芯泽","role":"轻重接招","hp":35,"look":"两片细长前臂交成剪刀，刃口各衔一粒橙亮的灯花。","field":"远离灯绳的芦苇尖被剪得齐平，它贴着芦秆横移，经过处落下细碎灯花。","a":"合剪，13 秒打 17。期间先轻击螳再过载，均以螳为主目标，过载额外打 8，限一次。","b":"修芯，8 秒打 8，旧的轻击标记失效。","counter":"先花一能试刃，再攒三能接过载，共打 46。来不及凑齐时，可改用护盾。","pool":"引路蛾","words":["lamp","bright","spark"],"tip":"它修灯芯从来不收钱。守灯员付出的代价是每月换一次刘海。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moss","pilot":false},{"id":"M22","name":"照水黾","zone":"灯芯泽","role":"全挡引光","hp":30,"look":"四条撑水长腿托起纸灯，倒影里多出一对细短的触角。","field":"廊外水面有六个移动的浅窝，靠岸才看见它用两根触角拨动灯影。","a":"投光，8 秒打 9。若护盾全挡，下一招的落点改到水黾身上，并标出反向箭头。","b":"回照，9 秒打 12。若已反向，改为水黾自身失去 8 血，玩家不受伤。","counter":"用完整护盾挡投光，随后趁回照攒能或急救。没挡好就留盾防第二击。","pool":"引路蛾","words":["mirror","shine","reflection"],"tip":"第一次见到自己的倒影，它愣了足足九秒。现在每次都一样。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moss","pilot":true},{"id":"M23","name":"连盏鲤","zone":"灯芯泽","role":"借光分击","hp":32,"look":"背鳍分成一大一小两盏鱼灯，中间穿着一根细藤。","field":"水草后亮起成对的光点，它跟着巡逻同伴游，始终不碰木廊上的灯索。","a":"串灯，10 秒打 12。标记一名同伴，该目标首次受主目标攻击时鲤另失 8 血。独处时鲤首次受主目标攻击额外失 4 血。","b":"摆尾，8 秒打 10，断开灯线。","counter":"先打连线对象，一击伤两只。对方倒下不转挂，额外伤害不触发分击。","pool":"引路蛾","words":["follow","connect","light"],"tip":"灯廊上的绳只管下一盏，鱼背上的绳专管上一条鱼的麻烦。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M24","name":"卖油狸","zone":"灯芯泽","role":"余能换伤","hp":34,"look":"大尾巴绕成提壶把，腰间三只刻度油瓶会随步伐前后摇晃。","field":"廊外树桩旁漂着三个油圈，它每走几步就停下来把尾巴上的灯油拧回瓶里。","a":"兑油，12 秒打 13。首次以狸为主目标的轻击，按扣费后剩余充能每点额外打 3，最多加 9。","b":"泼油，9 秒打 11，本招期间不兑油。","counter":"攒到四能再轻击可打 17，余下三能仍能过载。若还得防守，提前轻击也有收益。","pool":"引路蛾","words":["lamp","sell","market"],"tip":"账本上写着买三送一。送的是一张提醒下次带瓶来的纸条。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"R06","name":"折灯水黾","zone":"灯芯泽","role":"看灯联动","hp":30,"look":"六条细腿撑开两盏折纸灯，脚下的涟漪像小号灯廊。","field":"循着双圈水纹靠近。选一盏灯，它会在水面用纸灯演示受牵连的位置，末灯单独起落。","a":"点水 8 秒打 7。两盏纸灯一明一暗，预告下一招的基础伤害为 14。","b":"合灯 11 秒打 14。读条期间开盾会折起一盏纸灯，基础伤害降至 9，仅一次。","counter":"临近命中再举盾，既能折灯又能挡伤。早开盾即使过期，折灯效果也保留。","pool":"引路蛾","words":["light","lamp","dark"],"tip":"这里的灯不怕水。怕水的是那份写着防水的说明书。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X04","name":"路灯鱼","zone":"灯芯泽","role":"隔招点亮","hp":30,"look":"头顶弯杆挂一盏小灯，身后总有两条只露眼睛的小鱼。","field":"在两盏相向的废灯旁选「站中间」。小鱼各游一边，它却从你脚下升起来给你撑灯。","a":"亮灯，9 秒打 10。全挡此击，灯罩里会多一枚小影子。","b":"散场，10 秒打 14。若有影子，小鱼提灯游走，本招落空并清掉影子。","counter":"第一招将落时举盾，第二条可放心攒能。小鱼只做演出。","pool":"引路蛾","words":["lamp","alone","friend"],"tip":"一开始只是来照个亮，后来被邀请参加了婚礼。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E04","name":"剪影鹭","zone":"灯芯泽","role":"择时暴露","hp":50,"look":"一长一短两片剪刀喙，翅下藏着一排折扇形灯罩。","field":"灯廊外的芦苇被剪成整齐的斜茬。鹭站在断桩上，只啄水里的倒影。","a":"掀帘 10 秒打 11。预告下一招的两种灯影，期间若放过过载就亮起长喙图案。","b":"落剪通常 9 秒打 9，长喙亮起则 13 秒打 21。灯影在本招开始时锁定。","counter":"先轻击或举盾，等短喙锁定再过载。若已触发长喙，多出的 4 秒正好可用来抢杀。","pool":"引路蛾","words":["shadow","appear","bright"],"tip":"剪影摊招牌写着立等可取。等了半天，它只肯把影子还给我。","type":"支路精英","phase":"新增设计","levels":[2,1,1],"ally":null,"pilot":false},{"id":"L04","name":"千灯渡婆","zone":"灯芯泽","role":"决定灯向","hp":76,"look":"一只披着芦苇蓑衣的巨鹭，喙下挂着摆渡灯，水里有一艘空船。","field":"走到不靠岸的旧渡口，放下一只空灯。选「送它走」能看完送渡，选「逆渡」才发起挑战。","a":"一阶段引渡 11 秒打 14，期间轻击一次可把灯拨向鹭。过河 9 秒打 10，灯朝鹭则由它承受 10。","b":"半血后双向渡 12 秒打 16，每次轻击都会翻转灯向，初始朝玩家。归岸 10 秒打 14，由灯指向的一方承受。","counter":"上半拨一次即可，下半看灯头和箭头。过载不翻灯，结算后灯归位。","pool":"引路蛾","words":["lantern","guide","alone"],"tip":"她载人不收钱，只问岸上还有没有人等你。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M05","name":"风鸢","zone":"风车原","role":"挡后延时","hp":32,"look":"布翼沿竹骨折叠，三段风带贴着地面掠过。","field":"风带先绕麦秆一圈，随后整个身体压低。","a":"掠过，7 秒打 7。全挡会让下一次俯冲推迟 3 秒。","b":"俯冲，11 秒打 15。掠过被全挡时变为 14 秒。","counter":"先举盾拿到更长的俯冲准备期，再集中输出。","pool":"苔团","words":["fly","grass","speed"],"tip":"风停时，它会若无其事地往前走几步。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M25","name":"剪穗螳","zone":"风车原","role":"连击破绽","hp":31,"look":"两柄镰足一长一短，合起时像一把豁口剪刀。","field":"草穗齐腰折断，沿断口找过去，能看见它侧着身子逆风割草。","a":"合剪，8 秒打 14。读条中连续两次以它为主目标轻击，第二击额外打 8，每条限一次。","b":"磨镰，10 秒打 9。合剪的连击记录不带入下一招。","counter":"先连打两次，基础伤害合计 24。来不及补第三击就留一点举盾。","pool":"苔团","words":["grass","cut","sharp"],"tip":"站里的园丁请过它一次。第二天，草地和晾衣绳一样高。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M26","name":"滚帆羊","zone":"风车原","role":"借力反弹","hp":35,"look":"弯角撑着半张旧帆，四蹄缩拢时只露出圆滚滚的毛边。","field":"山坡有一道压平的草辙。它沿草辙滚下，再绕到背风面慢慢爬坡。","a":"下坡冲，11 秒打 14。撞到盾时，羊自身失去等同实际挡伤的生命，最多 8 点。","b":"翻身蹬，8 秒打 10。蹄子着地，这一击不反弹。","counter":"哪怕盾挡不完第一击，也能借撞力反伤。把抢攻留给它翻身时。","pool":"潮壳蟹","words":["wind","sail","fall"],"tip":"它学会了顺风下坡。上坡那一课，教练至今没追上它。","type":"地方怪","phase":"新增设计","levels":[1,2,1],"ally":"moth","pilot":false},{"id":"M27","name":"报风雉","zone":"风车原","role":"压住领唱","hp":29,"look":"喉头有一只横笛形气囊，三片长尾羽竖起来像音叉。","field":"风车外圈传来三声短哨。它朝同伴抬尾示意，独处时对着自己的影子唱。","a":"领唱，9 秒打 7。标记同伴，独处标自己。若标记者未被主攻命中，下次新起的伤招加 4，最高 20，不叠加。","b":"啄风，9 秒打 10。若自己带有领唱加成，本招消耗加成。","counter":"先轻击尾羽指向的目标，或在唱完前击败雉。","pool":"引路蛾","words":["song","sound","direction"],"tip":"本来只打算报风向，后来发现合唱团管饭。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M28","name":"蒲囊狸","zone":"风车原","role":"满能借风","hp":34,"look":"一对蓬松的蒲绒颊囊拖着细带，越鼓越像两只小气球。","field":"一串白绒在空中绕圈。它会抓住风带飘过田埂，再落回原来的草窝。","a":"鼓颊，12 秒打 15。首次充满 5 能，颊囊漏气，读条顺延 5 秒。开招已满也生效，每条限一次。","b":"吐绒，8 秒打 8。此时攒满能不会延时。","counter":"已有四能可以再等一题，争取额外时间。离满能太远就正常举盾。","pool":"潮壳蟹","words":["air","bag","float"],"tip":"请别拿它当风向标。它只指着有吃的那一边。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moth","pilot":true},{"id":"R07","name":"追袖鼬","zone":"风车原","role":"辨认风向","hp":30,"look":"尾巴套着一截旧风袖，鼻尖顶着一只三叶草风标。","field":"草丛中一截布袖时隐时现。选一座风车，它从十字地标中心奔向该塔的下风口，停下后尾袖顺风伸直。","a":"滑草 8 秒打 8。若这一招被截频，风袖打结，下一招多读 4 秒。","b":"甩袖 9 秒打 12。打结时改读 13 秒，出手后解开。","counter":"可以截频争取两段时间，也可以在滑草前攒出三能过载，视剩余血量收尾。","pool":"苔团","words":["grass","hill","wild"],"tip":"风停时它还在跑。据说是为了给风做个示范。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X05","name":"带薪风滚草","zone":"风车原","role":"主动歇风","hp":28,"look":"长着小短腿的蓬草球，草梗上别着一张圆形考勤牌。","field":"在废风车背风面拨到「休息」。风停了，草球还在认真原地打滚。把考勤牌翻过来即可收录。","a":"打卡，8 秒打 8。记录玩家是否在此条内施放过技能，答题不计。","b":"摸鱼，12 秒回 8 血。若无人刷卡，它睡过头，本次改为失去 8 血。","counter":"第一条只答题可让它睡过头。血低时照常举盾，第二条抢在回血前收掉。","pool":"苔团","words":["grass","sleep","clock"],"tip":"风力零级，工时八小时，滚动距离三公里。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E05","name":"逆帆鲟","zone":"风车原","role":"截频改道","hp":52,"look":"鼻端伸出分叉桅杆，背鳍撑起一面有补丁的三角帆。","field":"北站侧后方的麦穗总朝两边倒伏。鲟沿草浪逆行，到了篱笆便调头。","a":"抢风 9 秒打 8。若本招被截频，缆绳脱钩，下一招的帆面立刻卷起。","b":"撞桅 10 秒打 20。卷帆时改为 14 秒打 10，结算后重新系缆。","counter":"在抢风阶段花两能截频能同时改变两招。错过后仍可延后撞桅，用盾减伤。","pool":"潮壳蟹","words":["sail","steer","drift"],"tip":"明明四周全是草，它晕起船来却比谁都认真。","type":"支路精英","phase":"新增设计","levels":[2,3,3],"ally":null,"pilot":false},{"id":"L05","name":"驭风牧鲸","zone":"风车原","role":"拿风换时","hp":78,"look":"长须鲸形的风囊，八片风帆左右交替展开，腹下悬着草籽。","field":"看草浪分出一道航道。放开地锚可远观迁徙，拉紧白索才挑战。","a":"一阶段低飞 9 秒打 9，全挡后尾浪由 10 秒延至 15 秒，尾浪打 16。","b":"半血后逆风 12 秒打 18。读条中累计实耗每满 2 能，随后顺风的 8 秒读条加 3 秒，最多两次。顺风打 14。","counter":"先用盾借时间。半血后把能量用在逆风期间，后面会多出一轮答题时间。","pool":"苔团","words":["whale","high","fly"],"tip":"它迁徙时不认方向，只数经过多少座磨坊。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M06","name":"秤尾鼠","zone":"旧港","role":"主动清能","hp":32,"look":"弯尾下悬铜盘，两枚独立砝码随充能落盘。","field":"尾盘擦过磅房地板留下弧线。靠近时它会把硬币藏进胸毛。","a":"藏钱，8 秒结算。每剩 1 能，鼠得 4 甲，最多 8 甲。","b":"拍秤，9 秒打 10。","counter":"在藏钱结束前花掉充能。只看能量槽，金币不会减少。","pool":"潮壳蟹","words":["coin","weigh","balance"],"tip":"它把自己的尾巴也算进了毛重。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"crab","pilot":false},{"id":"M29","name":"封箱犰狳","zone":"旧港","role":"首击取舍","hp":30,"look":"背甲像一摞合拢的木箱盖，腰间绕着一圈带齿的打包钢带。","field":"码头散着咬断的钢带。人一靠近，最小的木箱就会自己挪窝。","a":"收带，10 秒打 11。读条中第一次挨打后若仍存活，立刻获得 8 甲，收带结算前清掉余甲。","b":"弹盖，9 秒打 13。箱盖敞开，挨打不再收紧钢带。","counter":"蓄能一击制胜。若钢带已收紧，留盾等开盖，别打快过期的甲。","pool":"潮壳蟹","words":["cargo","dock","metal"],"tip":"理货员点了三遍，数量都对。就是箱号每次都排得不一样。","type":"地方怪","phase":"新增设计","levels":[3,3,2],"ally":"crab","pilot":false},{"id":"M30","name":"回执鹈鹕","zone":"旧港","role":"举盾签收","hp":33,"look":"长喙下挂着信袋似的皮囊，喙尖长了一枚方方正正的硬印。","field":"一排方印从栈桥延伸到邮筒。它来回敲着空木板，等人伸手签收。","a":"投递，9 秒打 10。护盾全挡算签收，印章翻面。","b":"二次派送，10 秒打 16。已签收则改为整理回执 10 秒，伤害为 0，清除签收记录。","counter":"挡完整个投递，下一轮安心蓄能。若漏伤，就留盾等二次派送。","pool":"引路蛾","words":["letter","name","delivery"],"tip":"退件原因写着“收件人拒绝伸手”。目击者说他当时正在游泳。","type":"地方怪","phase":"新增设计","levels":[1,1,4],"ally":"crab","pilot":false},{"id":"M31","name":"理货八爪鱼","zone":"旧港","role":"按签追击","hp":32,"look":"左右四对短腕各攥一截粉笔，头顶夹着两张锯齿货签。","field":"木桩上有一串正字。它每经过一根桩，就在原处添一笔。","a":"串单，10 秒打 10。给同伴挂签，独处挂自己。主攻命中带签者，八爪鱼另失 6 血并撕签。到时或目标死亡即摘签。","b":"复点，8 秒打 9。若刚才被撕签，改打 5。","counter":"先打带签的，顺手伤到八爪鱼，还能压低下一击。","pool":"引路蛾","words":["list","order","box"],"tip":"它坚称数了八遍。其实是八只手各数了一遍。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"crab","pilot":true},{"id":"M32","name":"候泊獭","zone":"旧港","role":"截频脱缆","hp":36,"look":"两条粗缆交叉盘在背上，扁尾末端拖着一枚小锚。","field":"锚链从岸边一直拖进浅水。它围着空泊位打转，听见汽笛就往后退。","a":"绞缆，12 秒打 19。截频除了正常延时，还会绷断缆绳使獭失去 10 血，每条限一次。","b":"甩尾，9 秒打 8。锚已收回，截频只保留原有效果。","counter":"两能截频换时间和反伤。若只差一击，轻击更省。","pool":"潮壳蟹","words":["anchor","rope","delay"],"tip":"它报的 ETA 一向很准。至于 ETB，得等前面那只先把锚拔出来。","type":"地方怪","phase":"新增设计","levels":[3,1,2],"ally":"crab","pilot":false},{"id":"R01","name":"叼签鸥","zone":"旧港","role":"跟踪货签","hp":32,"look":"喙边挂一张打孔货签，飞低时露出封印。","field":"跟随它找到货运单，也可主动挑战。先看货签去向再决定。","a":"衔签，10 秒后得 8 甲。","b":"俯啄，9 秒打 11。","counter":"跟随不必开战。若挑战，先抢伤害，或等它得甲再破甲。","pool":"潮壳蟹","words":["ship","trade","check"],"tip":"单子在飞，货还在等。","type":"游荡怪","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X06","name":"空箱蜗牛","zone":"旧港","role":"先验空箱","hp":32,"look":"背着一只四角带锁的空货箱。两根触角各挂一条封志。","field":"在空箱区查看一行持续增加的毛重，再选「复磅」。它把头缩回箱子，磅单立即多出一条收货人签名。","a":"申报空箱，10 秒后获得 16 甲。主目标轻击一次就能敲出回声，查验成功改得 0 甲。","b":"补单，9 秒打 12。若上次查验成功，箱门反弹，本招改打 6 且它自己失去 6 血。","counter":"先花 1 能敲箱。即使过载也能打穿，敲箱则连下一招也变轻。","pool":"潮壳蟹","words":["ship","check","weigh"],"tip":"收货人写着「本人」。签收后，它连箱一起走了。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E06","name":"骑缝鹈鹕","zone":"旧港","role":"交替用招","hp":56,"look":"上下喙各嵌半枚红章，合嘴时正好印在鼓起的单据袋上。","field":"废磅房门前铺满对折的空白运单。它守在废轨末端，不占仓门和移箱机。","a":"收单 11 秒打 10。记下本招内前两次成功施放的技能，两个图标并排显示。","b":"退单 11 秒打 14。若两个图标相同，开招时另获 10 甲，空栏不算重复。余甲在出手前清除。","counter":"轻击后接盾，或只用一次过载。若已经重复出招，等甲过期再打也行。","pool":"潮壳蟹","words":["cargo","port","load"],"tip":"退单理由是两页骑缝章没对齐。经查，盖章时它打了个嗝。","type":"支路精英","phase":"新增设计","levels":[3,2,2],"ally":null,"pilot":false},{"id":"L06","name":"压舱巨螯","zone":"旧港","role":"空载与满载","hp":82,"look":"双钳各挂一个深水吊斗，左斗刻空圈，右斗刻三条横线。","field":"两道吊索围着一口干船坞。选「卸钩」看它捞回沉物，选「试吊」挑战它。","a":"一阶段空箱 10 秒打 10，每剩 1 能它得 4 甲，最多 12。再放吊钩，10 秒打 14。","b":"半血后重箱 12 秒打 15。玩家存活且结算时至少有 3 能，配重砸它自己 16 血。再放甩钩，9 秒打 12。","counter":"先花空，后留三。换相时吊斗翻面，空圈换成三条横线，提前告诉你下一条规则。","pool":"潮壳蟹","words":["ship","balance","weigh"],"tip":"全港都在等它卸完最后一箱。箱子底下坐着它自己。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M07","name":"棱镜貂","zone":"晶辉洞","role":"小额过载","hp":32,"look":"尾尖三枚晶片合拢，投出长短不同的光束。","field":"地上三条短光带会一起转向，尾尖才是光源。","a":"聚光，11 秒打 14。首个以貂为主目标的过载消耗 3／4／5 能时，额外打 10／5／0。","b":"尾扫，8 秒打 8。","counter":"三能过载能打到基础 40。先看剩余血量，再决定要不要继续攒。","pool":"引路蛾","words":["mirror","shine","bright"],"tip":"越贵的光越不打折。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M33","name":"裂谱蝠","zone":"晶辉洞","role":"轻击引爆","hp":35,"look":"两翼外缘像断开的彩窗，胸前嵌着一条细长的亮缝。","field":"洞顶有一束细光反复开合。每次翅膀张开，石壁上就多一条短暂的裂纹。","a":"展翼，11 秒打 15。轻击点亮胸缝，随后过载额外打 9。两次都须主攻蝠，每条限一次。","b":"倒挂，9 秒打 8。双翼合拢，清除未用的亮缝。","counter":"有四能先轻击再过载，基础合计 47。能量紧张就先挡展翼。","pool":"引路蛾","words":["wing","light","flash"],"tip":"白天倒挂，夜里也倒挂。倒影看着倒是一直站得很直。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M34","name":"照壁獐","zone":"晶辉洞","role":"镜面卸力","hp":30,"look":"额前长着一面椭圆银镜，耳后两片暗色绒毛像一对收拢的帘子。","field":"先在洞壁看见跑动的白斑，再低头找它。它总贴着反光井外沿走。","a":"照面，10 秒打 12。镜面抵消首次所受攻击的至多 10 点伤害后碎裂，到时也消失。","b":"低头撞，10 秒打 13。镜面朝下，本条内攻击不受削减。","counter":"别拿过载试镜。用一次轻击碎镜，或先挡住照面，等它低头再出手。","pool":"引路蛾","words":["mirror","reflection","bright"],"tip":"照镜子时它不怕陌生人，怕的是陌生人也有一面镜子。","type":"地方怪","phase":"新增设计","levels":[1,3,1],"ally":"moss","pilot":false},{"id":"M35","name":"补棱蚌","zone":"晶辉洞","role":"截断修补","hp":28,"look":"蚌壳边缘缺了一角，一圈小晶片像针脚般沿着缺口转动。","field":"地上有一串刚补好的亮石。顺着新鲜的接缝找，能看到它拖着晶片爬行。","a":"补棱，9 秒打 7，另给开招时的同伴回 8 血，独处修自己，不超上限。截频或受护者倒下可取消恢复。","b":"抛片，9 秒打 11，此时没有修补效果。","counter":"先打脆弱的蚌或抢杀受护者。来不及击杀就用截频。","pool":"潮壳蟹","words":["crystal","shape","help"],"tip":"考察队在洞口留下一块拼图。第二天，所有缺口都被补成了实心。","type":"地方怪","phase":"新增设计","levels":[3,1,1],"ally":"moss","pilot":false},{"id":"M36","name":"藏辉鼹","zone":"晶辉洞","role":"调整奇偶","hp":33,"look":"长鼻前架着两排透镜，一边少了一格，光点总是成对挪动。","field":"泥堆上总有两列成对的小孔，最后一颗发亮的石子被它单独衔在嘴里。","a":"对光，11 秒后按剩余充能结算。偶数含零打 16，奇数打 6。伤害预告实时更新。","b":"钻岩，9 秒打 10，不检查充能。","counter":"两能时花一点举盾，恰好剩一能。等快出手时再定，举盾也会改变奇偶。","pool":"引路蛾","words":["pair","dark","shine"],"tip":"矿工怀疑它偷了一颗宝石。它说自己只是把单数藏起来了。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":true},{"id":"R08","name":"描棱盲鳗","zone":"晶辉洞","role":"触读刻纹","hp":32,"look":"额前两根晶须像描针，背鳍能拱成圆、三角和菱形。","field":"循岩壁的细亮划痕找到它。选择已点亮的柱座，它会用背鳍描出该柱当前形状，并在地面留下一道同形光斑。","a":"扫须 9 秒打 10。若期间没有发动主动攻击，晶须便收回洞中。","b":"折返 10 秒打 14。晶须收回时改为打 8，结算后重新伸出。","counter":"可以守住第一击再过载。若有把握一击结束，直接进攻也无妨。","pool":"引路蛾","words":["shine","notice","bright"],"tip":"采光井里唯一不怕眩光的向导，每晚都要摸黑检查灯有没有关。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X07","name":"低配水晶兽","zone":"晶辉洞","role":"关掉反光","hp":30,"look":"身体只有几块大晶面，周围却漂着一整圈复杂的假倒影。","field":"在观景石上选「闭一只眼」。倒影全部消失，只剩六个面的小兽。此选项与真实画质设置无关。","a":"全开，11 秒打 16。第一次受到截频或主目标过载时，镜面全部熄灭，伤害降为 6。","b":"省电，10 秒打 8。镜面熄灭时它额外失去 6 血，然后恢复反光。","counter":"两能截频可以同时争取时间和关闭镜面。三能过载也能关镜，剩余生命不超过 30 时基础伤害就足够收尾。","pool":"引路蛾","words":["mirror","picture","light"],"tip":"它坚称自己有一万根毛。开了倒影确实有。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E07","name":"倒刻螳","zone":"晶辉洞","role":"反向破镜","hp":50,"look":"双镰内侧一面凹、一面凸，合拢时拼成倒置的菱形镜。","field":"采光井旁的盲巷有成对划痕。它用镰背磨平碎晶，遇光就朝石壁转身。","a":"取样 12 秒打 9。记录本招内首次轻击或过载，亮起对应镰刃。","b":"翻刻 12 秒打 18。读条内用与记录相反的攻击命中一次，立即降至 8。无记录时固定打 12。","counter":"先轻击，翻刻时用过载破解。若先过载，下一招只需一点轻击就能破镜。","pool":"引路蛾","words":["mirror","reflection","remember"],"tip":"它抄得很像，直到第一次听写。整行字得从纸背面看。","type":"支路精英","phase":"新增设计","levels":[1,3,1],"ally":null,"pilot":false},{"id":"L07","name":"折光廊蛇","zone":"晶辉洞","role":"校准过载","hp":78,"look":"七段透明躯体在洞顶首尾相接，头部是唯一没有倒影的晶蛇。","field":"循着没有倒影的缺口绕至井后。转开遮镜板看蜕皮，合拢两片镜才挑战。","a":"一阶段窄光 12 秒打 14。首个主目标过载实耗 3 能时，蛇额外失去 12 血。接着扫镜 9 秒打 10。","b":"半血后宽光 14 秒打 20。读条中首次到达 5 能便裂镜，伤害降至 6，入招已满也生效。随后卷尾 10 秒打 12。","counter":"晶节亮三格时直接过载，亮五格时先攒满再花。错过窗口仍可照常举盾。","pool":"引路蛾","words":["mirror","bright","shine"],"tip":"测量员给它量过三次身长，三次都走回了原点。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M08","name":"鼓炉蟾","zone":"灰烬炉","role":"破甲降温","hp":32,"look":"风箱喉囊鼓起，两扇炉门咬合，门缝透出火光。","field":"泵房旁的灰随它一呼一吸向两边分开。","a":"鼓炉，起手得 12 甲，12 秒打 20。全部破甲后此招降为 8。","b":"喷灰，9 秒打 9。","counter":"用截频破甲并延时，或两次轻击拆门。读条上的伤害会随之下降。","pool":"引路蛾","words":["door","red","open"],"tip":"请勿投喂木炭。上次投喂以后，整个班组提前下班了。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M37","name":"焦壳蜈蚣","zone":"灰烬炉","role":"抢压半血","hp":36,"look":"身子卷成半圈，前半截通红，后半截挂着焦黑的散热鳍。","field":"炉台外有两列细密爪印，爪印间的焦痕在转弯处突然中断。","a":"连炉，10 秒打 18。生命一降至一半或以下，本招降为 6，入招时已过线也生效。","b":"甩节，8 秒打 10。尾节独立发热，不受半血影响。","counter":"争取把它压到血条中线以下。高血量时三能过载比两次轻击更容易过线。","pool":"苔团","words":["burn","heat","line"],"tip":"炉工给每节甲都编了号。刚编到一半，前面几节已经下班了。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M38","name":"扇灰龟","zone":"灰烬炉","role":"余盾反击","hp":34,"look":"龟壳像一把摊开的折扇，扇骨之间夹着薄薄的白灰。","field":"地上出现扇形无灰区。它把灰扫成一堆，转身时又全吹了回去。","a":"扬灰，9 秒打 8。全挡时记下撞击后的余盾值，最多 8 点。","b":"拍壳，10 秒打 14。首次主目标轻击龟时加上余盾记录，用后或读条结束时清空。","counter":"15 点盾挡下 8 点，再轻击能打 15。盾过期不影响已记录的数值。","pool":"苔团","words":["dust","protect","stone"],"tip":"值班牌上写着“今日已除灰”。翻到背面，写着“明天还得来”。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moth","pilot":false},{"id":"M39","name":"送炭鼬","zone":"灰烬炉","role":"追炭换靶","hp":30,"look":"背着漏火的小炭篓，长尾卷住一块方炭，尾尖泛着橙光。","field":"沿路的炭粒忽明忽暗。遇到同伴，它就把尾巴上的方炭递过去。","a":"递炭，10 秒打 12。鼬先持炭。主攻命中持炭者额外打 4 并传炭给同伴，最多两次。只剩一敌时炭归它。","b":"空篓，9 秒打 9。收回方炭，下轮从鼬开始。","counter":"打鼬后换打接炭者。只剩一敌，连打它也能吃满加成。","pool":"引路蛾","words":["carry","flame","spark"],"tip":"筐底的洞是故意留的。送完炭，它得跟着火星找回家的路。","type":"地方怪","phase":"新增设计","levels":[1,2,3],"ally":"moth","pilot":true},{"id":"M40","name":"汽阀钳虫","zone":"灰烬炉","role":"混用技能","hp":35,"look":"两钳像两把活动扳手，头顶三根长短不一的排汽管依次冒白气。","field":"泵房外传来三次排气声。它巡查废管，不碰机关手轮。","a":"憋压，13 秒打 20。每成功使用一种不同技能，打开一根汽管，基础伤害减 4，最多三根。","b":"夹击，8 秒打 9。三根汽管合拢，下一轮重新计数。","counter":"轻击再举盾即可降至 12。若还有余力，截频再降 4，重复技能不多算。","pool":"引路蛾","words":["steam","alarm","noisy"],"tip":"三根汽管分别负责泄压、报警，以及跟隔壁那只吵架。","type":"地方怪","phase":"新增设计","levels":[2,1,2],"ally":"moth","pilot":false},{"id":"R02","name":"拾炭貘","zone":"灰烬炉","role":"嗅探密室","hp":32,"look":"分节长鼻贴地，铲形鼻尖卷起一块蓝纹冷炭。","field":"稳定熔炉后跟着它找冷却密室。可以主动挑战。","a":"卷炭，11 秒打 14。","b":"伏地，8 秒回 6 血，满血时改用卷炭。","counter":"先办完炉区任务再跟随。若开战，在伏地读条内集中输出。","pool":"苔团","words":["cold","stone","heat"],"tip":"炉区唯一一个下班时鼻子比上班时更干净的。","type":"游荡怪","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X08","name":"返工火鸡","zone":"灰烬炉","role":"只补一次","hp":32,"look":"焦黑尾羽像一排烧过的火柴，嘴里叼一张写满修改意见的炭纸。","field":"烧废的工单旁有两道脚印。选「按第一版烧」，它掀开七层炉灰，第一版还热着。","a":"再改一点，10 秒打 10。记本条内成功使用的轻击次数，计数封顶 2。","b":"定稿，10 秒打 14。恰好轻击一次时它点头盖章，改为自己失去 10 血。","counter":"轻击一次就停，其他技能照用。计数到二也能正常打赢。","pool":"苔团","words":["change","chicken","paper"],"tip":"最后一版、最终版、真的最终版。它用第一版点了火。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E08","name":"铸钉犀","zone":"灰烬炉","role":"借盾反铸","hp":60,"look":"角尖扁成铁砧，护颈一圈短铆钉，出手前钉帽逐个翘起。","field":"泵房后方的旧渣坑有圆钉压痕。它在坑底锻角，避开阀轮和升降台。","a":"试锤 10 秒打 14。记下护盾实际吸收的伤害，每挡 5 点就使一枚铆钉松动，最多两枚。","b":"撞砧 12 秒打 17。读条内首次轻击引爆所有松钉，每枚使这次轻击额外打 6。结算后清空松钉。","counter":"先开盾，看到钉帽抬起再轻击。只挡到一部分也能反打，无须堆满盾值。","pool":"苔团","words":["stone","surface","thick"],"tip":"泵房的钉子一颗没少。少的是整扇门。","type":"支路精英","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L08","name":"熄火总管","zone":"灰烬炉","role":"先破后护","hp":86,"look":"巨大六足炉兽，背部两扇风门，胸前挂着一只巴掌大的冷却壶。","field":"泵房后有一口向里吸灰的炉膛。合上风门可看它煮水，插入摇柄才开始试压。","a":"一阶段加压起手得 16 甲，13 秒打 20。读条结束前主动破甲降为 8。接着排渣 9 秒打 10。","b":"半血后冷却 10 秒打 12，按实际挡伤每满 5 点开一扇风门，最多两扇。再过热 13 秒打 22，每开一扇减 7。","counter":"先拆对面的甲，后开自己的盾。冷却时挡住 10 就能把过热压到 8。","pool":"引路蛾","words":["open","door","degree"],"tip":"它把全厂最后一点余热拿来烧水，茶叶忘带了。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"moss","name":"苔团","zone":"全境","role":"压制回复","hp":32,"look":"草皮裹着一团会滚动的软泥，停下时顶出一朵小伞菌。","field":"顺着湿石上被擦净的半圆找它。碰到树根会抖掉一圈泥。","a":"滚动，9 秒打 10。","b":"晒太阳，7 秒回 6 血。满血改用滚动。","counter":"先打出一轮伤害。遇到回复条，算好能否在它回血前收掉。","pool":"苔团","words":["soft","green","grow"],"tip":"研究员给它翻了个面。三天后，两面都长好了。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"crab","name":"潮壳蟹","zone":"全境","role":"抢在增甲前","hp":32,"look":"侧身走，壳沿一排浮盐。收足时顶壳像扣紧的锅盖。","field":"浅水边一对平行脚印忽然横拐，方向正好与壳上的箭头相反。","a":"砸壳，8 秒打 18。","b":"缩壳，6 秒得 10 甲。","counter":"砸壳将落时举盾。若它缩壳，优先抢杀或等出甲后再截频。","pool":"潮壳蟹","words":["beach","salt","sea"],"tip":"横着走很省事，只有过闸时需要解释。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"moth","name":"引路蛾","zone":"全境","role":"提前花能","hp":32,"look":"宽翅合拢像一盏提灯，振翅时露出明亮眼斑。","field":"雾线内有一段发亮粉尘，翅膀每次张开都会把痕迹吹散。","a":"振翅，8 秒打 9。","b":"闪光，10 秒吸走 1 能。起手时玩家无能量则用振翅。","counter":"看见闪光就安排花能，结算前用光可避免损失。","pool":"引路蛾","words":["light","wing","guide"],"tip":"它也迷路了。只是它自带照明。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"boss","name":"铁闸蟹","zone":"主线","role":"半血留盾","hp":72,"look":"闸板横在双钳之间，背甲有一道半高水位刻线。","field":"第 6 次驱雾守关。锚链松动时，先看它还有多少血。","a":"横扫，9 秒打 10。","b":"落锚，12 秒打 18。首次跌至半血或以下，下一次选招必定落锚。","counter":"跨过半血前留出举盾所需的 1 能。当前读条继续原样结算。","pool":"三池合并","words":["guard","gate","strong"],"tip":"闸门是它的。钥匙也是。","type":"主线首领","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"hawks","name":"双生风隼","zone":"主线","role":"同步压血","hp":50,"look":"两道相反方向的翼纹，各有独立血条。基础生命为每只 50。","field":"第 12 次驱雾守关。同一地图目标进入双隼战，第二只首招晚 5 秒。","a":"风刃，双隼在场时每只读 12 秒打 9。","b":"疾风连斩，只剩一只时从下次起手改为 10 秒打 12。","counter":"可先压低两只血量再接连收掉，或迅速减员以减少同时读条。","pool":"苔团＋引路蛾","words":["bird","pair","sky"],"tip":"调查表只有一格姓名。两只坚持分开签。","type":"主线首领","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B03","name":"熔炉守卫","zone":"主线","role":"破甲熄火","hp":128,"look":"腹部是可抽出的窑封，两侧各伸出一只长柄铁掌。","field":"远期第 18 次驱雾预留。先在炉边看到一块重新烧红的封板。","a":"热浪，10 秒打 14。若保有上次封窑的强化则多打 4。","b":"封窑，8 秒得 16 甲，强化下次热浪。甲被打空则取消强化。","counter":"在封窑结算后用截频，或用两次轻击清甲。","pool":"潮壳蟹","words":["temperature","tool","work"],"tip":"它有权停炉。没学过怎么下班。","type":"主线首领","phase":"远期预留","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B04","name":"逆时钟匠","zone":"主线","role":"预排两招","hp":152,"look":"长短两只工具臂共用表盘，背后的小盘显示后续两招。","field":"远期第 24 次驱雾预留。路边两座报时器总比它快两拍。","a":"短针，8 秒打 10。先抽招，公开后续两招的顺序。","b":"长针，14 秒打 24。每结算一招，队列向前移一格并补一招。","counter":"两次长针相邻时提前留能。截频只移动时间，不重抽招式。","pool":"引路蛾","words":["time","order","record"],"tip":"迟到时它会把表往前拨，方便下次再迟到。","type":"主线首领","phase":"远期预留","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B05","name":"吞雾鲸","zone":"主线","role":"旧招回放","hp":184,"look":"背上竖起锚链、炉门和一排旧界碑，吸气时轮廓从雾里显现。","field":"远期第 30 次驱雾预留。入口留下前几次守关时见过的痕迹。","a":"换气，10 秒打 14。深潜，13 秒打 22。","b":"半血后回放落锚，12 秒打 18，再封窑，8 秒得 16 甲。不重置血条。","counter":"先为落锚留盾，再等封窑落下后破甲。建议回放一次，再回到原循环。","pool":"三池合并","words":["whale","fog","remember"],"tip":"哨站以为沿路立了三十块界碑。清点时少了一整排。","type":"主线首领","phase":"远期预留","levels":[1,1,1],"ally":null,"pilot":false}]};
+// 署名：Codex（OpenAI）｜2026-12-27｜更新三闸数值、17 种盾反的战前提示、主攻印记与轻重取样说明。
+window.FogFauna={"credit":"署名：Codex（OpenAI）｜2026-12-25｜《逃出迷雾禁区》怪物系统设计 02。仅供策划与制作交接，样词来自项目待审校分级词库。\n署名：Codex（OpenAI）｜2026-12-27｜更新三闸数值、17 种盾反的战前提示、主攻印记与轻重取样说明。","version":"02","basis":"v0.11.0 开发源码与 v0.8 远期首领草案","zones":[{"zone":"雨杉林","site":"听雨钟楼","title":"树根里有第三声","ecology":"掉下的空杉果先被獾当木槌，又被鼯当弹丸。雨一来，睡鼠把果壳倒扣在沟里，声音就顺着根系传进了鼓腔。","sign":"在林道外缘找成对深坑，再看看树梢被剥空的果荚。","clue":"读钟楼记录后跟着睡鼠听一遍，也可以摸倒扣的果壳看三道水痕。","returnScene":"旧路的树根鼓起，留下一条空心杉小径。鹿角碰钟时，大杉从地下回它第三声。","souvenir":"一块有双爪印的鼓皮","pilot":"M09","partners":["moss","moss","moss","moss"],"cue":"树冠的果壳张开，第一击把杉果打回去。","representative":"M01","ids":{"M":["M01","M09","M10","M11","M12"],"R":["R03"],"E":["E02"],"X":["X01"],"L":["L01"]}},{"zone":"盐潮滩","site":"双闸晒盐场","title":"一座岛在退潮","ecology":"双钟螺用潮鸣催小螺归巢，描潮鲎循着声音描线。系缆鳐把空绳拴在母螺背上的盐田，整座岛被挪到了岸边。","sign":"在闸外辨认平行拖痕。绳索绕过桩脚却没有系紧。","clue":"读尺后请描潮鲎画桥，也可把散绳铺回潮线，比对两条弯曲的旧痕。","returnScene":"返程的浅水里多出一座会呼吸的小岛，螺壳上的两枚海珠先后滚动。","souvenir":"一枚会响的盐扣","pilot":"M15","partners":["moth","moth","moth","moth"],"cue":"绳圈套谁就先打谁，另一个目标仍留在视线内。","representative":"M02","ids":{"M":["M02","M13","M14","M15","M16"],"R":["R04"],"E":["E03"],"X":["X02"],"L":["L02"]}},{"zone":"赤陶坡","site":"双口龙窑","title":"泥碗在唱和声","ecology":"拉坯獭做碗，传砖猴从窑口往外运。被它们挑剩的裂碗没人要，陶母把这些独一无二的声音烧进了自己的背。","sign":"沿一行偏心泥圈走到碎碗堆，找带指印的断口。","clue":"看犰狳压出岔路泥模，或把两半裂碗扣在废砖上。两边烟会暂时反向。","returnScene":"墙外排成一列的小泥脸都朝向废窑，最走音的那只负责起头。","souvenir":"一只会唱跑调的碗","pilot":"M19","partners":["moth","moth","moth","moth"],"cue":"递出的砖提前亮在未来的攻击条上，截断接力。","representative":"M04","ids":{"M":["M04","M17","M18","M19","M20"],"R":["R05"],"E":["E01"],"X":["X03"],"L":["L03"]}},{"zone":"灯芯泽","site":"四盏引灯廊","title":"没有乘客的渡船","ecology":"剪芯螳剪短的灯芯让水黾捡去折灯。鱼会把最后两盏灯连起来，渡婆沿着亮线寻找迟迟没回岸的空船。","sign":"观察两枚灯影之间忽明忽暗的水线。","clue":"跟纸灯看一次联动，或用岸边脱落的芦穗拨开倒影。浮叶下露出半块船牌。","returnScene":"回到旧廊时，指向码头的灯已转向水面。渡船慢慢靠近，却没有靠岸。","souvenir":"一盏倒着照的船灯","pilot":"M22","partners":["moss","moss","moss","moss"],"cue":"第一次伤害全挡，下次攻击的箭头立刻朝向水黾。","representative":"M03","ids":{"M":["M03","M21","M22","M23","M24"],"R":["R06"],"E":["E04"],"X":["X04"],"L":["L04"]}},{"zone":"风车原","site":"双帆引风站","title":"看不见的鲸道","ecology":"剪穗螳清出草道，滚帆羊把它压平。追袖鼬在道口等风，牧鲸穿过时，躲进草窝的种子会飞到下一座山上。","sign":"顺着草辙找到没有脚印的一段，抬头看一条逆风的影子。","clue":"让鼬展示风袖，或把一撮蒲绒扔到草道上。绒球会先沉再升。","returnScene":"旧风车停转半拍，风帆下掠过一块会唱歌的阴影，空地的地锚被拉紧。","souvenir":"一缕不会落地的绒","pilot":"M28","partners":["moss","moth","moss","moth"],"cue":"升到满能的一刻气囊瘪下去，让玩家看见多出的五秒。","representative":"M05","ids":{"M":["M05","M25","M26","M27","M28"],"R":["R07"],"E":["E05"],"X":["X05"],"L":["L05"]}},{"zone":"旧港","site":"双轨吊装场","title":"一票没上船的货","ecology":"秤尾鼠偷走砝码，理货八爪鱼补了一笔。鸥沿着错误的重量追回货签，蜗牛却已经带着整只空箱去排队了。","sign":"看磅房外的两道弧痕和木桩上多出来的那一笔。","clue":"跟鸥读货签，或把空钩放到废磅旁比重。单上写着「空」，吊索仍在绷紧。","returnScene":"沿原路返回，水边的吊斗一只刻空圈，一只刻三道杠。船坞深处传来两声试吊铃。","souvenir":"一张收货人签了两遍的空单","pilot":"M31","partners":["crab","crab","crab","crab"],"cue":"货签挂在潮壳蟹身上，先打蟹能把两边的血线一起压低。","representative":"M06","ids":{"M":["M06","M29","M30","M31","M32"],"R":["R01"],"E":["E06"],"X":["X06"],"L":["L06"]}},{"zone":"晶辉洞","site":"三棱采光井","title":"照不到的第七节","ecology":"棱镜貂把光打上井壁，补棱蚌修好碎面，盲鳗用背鳍一节节摸过去。唯独第七段总是空的，那里藏着一颗真头。","sign":"沿碎晶的修补痕走一圈，找不随视角改变的黑缝。","clue":"请盲鳗描一次亮柱，也可将地上的无光蜕片覆上废镜，看缺掉的轮廓。","returnScene":"再来时六个反光点依次闭眼。采光井后，第七个没有倒影的孔终于张开。","souvenir":"一片有体温的旧蜕","pilot":"M36","partners":["moss","moss","moss","moss"],"cue":"充能奇偶变化要在读条上同步报出实际伤害。","representative":"M07","ids":{"M":["M07","M33","M34","M35","M36"],"R":["R08"],"E":["E07"],"X":["X07"],"L":["L07"]}},{"zone":"灰烬炉","site":"余压泵房","title":"最后一壶热水","ecology":"鼓炉蟾把热气送进风门，送炭鼬沿管道传炭。拾炭貘专挑冷的捡，它每叼走一块，总管的茶壶就往下沉一点。","sign":"在泵房后找扇形空白区和三枚方形炭印。","clue":"炉稳后跟随貘，或用废管口的一缕灰试气。灰会被吸进墙后。","returnScene":"回程能听到水开声。另一条小路尽头，六条腿各守着一只杯子。","souvenir":"一只总装不满的茶杯","pilot":"M39","partners":["moth","moth","moth","moth"],"cue":"持炭者头顶有方炭，两次传递后自动熄灭，转火有收益。","representative":"M08","ids":{"M":["M08","M37","M38","M39","M40"],"R":["R02"],"E":["E08"],"X":["X08"],"L":["L08"]}}],"entries":[{"id":"M01","name":"叩木獾","zone":"雨杉林","role":"拆双槌","hp":32,"look":"两只空心杉果套住前爪，落槌后露出短爪。","field":"循两长一短的空响找到它。左右杉果会在树上留下不同的凹痕。","a":"举槌，10 秒打 18。主目标轻击每次拆一槌，依次减为 12、6。","b":"探爪，9 秒打 10。","counter":"先点獾再轻击两次，脱掉的槌也是减伤标记。","pool":"苔团","words":["knock","wood","tree"],"tip":"左爪负责敲门，右爪负责问怎么还没开。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M09","name":"弹果鼯","zone":"雨杉林","role":"抢摘首果","hp":32,"look":"三角翼膜撑成弹弓，胸口兜着一枚比脑袋还大的杉果。","field":"树根散着裂成果瓣的壳，抬头能看见它从两树间斜滑到林道外沿。","a":"绷弦，10 秒打 14。绷弦中首次对它的主目标攻击额外打 8，果壳随即弹飞。","b":"蹬枝，8 秒打 9，再从枝头摘一枚杉果。","counter":"绷弦中首次主攻加 8。选中它用轻击、过载或直击法术，只有主目标首段生效，持续伤害不耗果壳。","pool":"苔团","words":["branch","glide","seed"],"tip":"它负责把种子送到远方。至于哪边算远方，常由路人决定。","type":"地方怪","phase":"新增设计","levels":[2,3,2],"ally":"moss","pilot":true},{"id":"M10","name":"檐沟甲","zone":"雨杉林","role":"余盾反弹","hp":34,"look":"穿山甲的背鳞像三层屋檐，蜷起后只剩一枚竖立的杉果。","field":"离开钟楼水沟的圆形泥辙在坡底折返，它每滚一趟就甩掉一圈水珠。","a":"滚檐，9 秒打 9。若被盾全挡，按这一击后剩余盾值反受等量伤害，最多 8，不扣余盾。","b":"扫尾，9 秒打 12，不会反弹。","counter":"全挡滚檐后按两盾剩余总量反弹，最多 8 点，不扣余盾。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["mud","drop","hill"],"tip":"钟楼每年检修三次檐沟，第三次通常是把它请出来。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moss","pilot":false},{"id":"M11","name":"嫁枝鹭","zone":"雨杉林","role":"抢断救援","hp":28,"look":"弯喙叼着嫩枝，单脚托起用半枚杉果做成的树脂碗。","field":"一颗颗琥珀色树脂滴到树洞边，它低头为附近受伤的兽类挑掉木刺。","a":"补枝，10 秒后给起手时生命最低的同伴回 8 血。独处时给自己回，标记目标已死则落空。","b":"挑刺，8 秒打 11。","counter":"先打鹭，让满血同伴白挨一次包扎。同伴残血时可抢先击败它。","pool":"苔团","words":["heal","root","grow"],"tip":"每次出诊都送一棵树。拔完刺，顺手就把它栽下了。","type":"地方怪","phase":"新增设计","levels":[3,2,1],"ally":"moss","pilot":false},{"id":"M12","name":"藏冬鸡","zone":"雨杉林","role":"借存充能","hp":36,"look":"球形嗉囊裹着一圈果鳞，头顶翘起一撮像钥匙的羽毛。","field":"杉根旁有一溜新刨的小坑，它倒退着埋果，走两步又回来数一次。","a":"藏冬，12 秒打 15。每战仅存一次，把本招期间满能答对溢出的 1 能放入果囊。","b":"开仓，9 秒打 10。若有存能，本招内玩家首次花能后返还 1 能，未领则清空。","counter":"带着开局充能时可存一次溢出，再举盾等开仓。没有余能就照常抢攻。","pool":"苔团","words":["chicken","save","hide"],"tip":"据说雨杉林一半的树，都长在它忘记密码的粮仓上。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"R03","name":"檐沟睡鼠","zone":"雨杉林","role":"回听音序","hp":28,"look":"折成小雨槽的耳廓下，三颗松脂珠沿尾巴排开。","field":"沿落叶上的圆水印找到睡鼠。读过钟楼记录后，选观察可让尾珠按已知音序发声并显示刻痕。","a":"甩露 9 秒打 8。若护盾挡住至少 1 点，尾珠挂在盾上，下一招失去水珠。","b":"弹珠 10 秒打 13。水珠已掉时改为打 7，下次甩露重新接水。","counter":"甩露实际挡住至少 1 点，下一招弹珠从 13 降至 7。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["rain","leaf","drop"],"tip":"钟楼请它当过闹钟。头一天，它比全村晚醒了两小时。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X01","name":"已读鸮","zone":"雨杉林","role":"让它先回","hp":30,"look":"眼圈像两枚对勾。嘴里始终叼着那张没寄出的叶片。","field":"在回音树桩上敲一下，出现两个对勾。选「留个空白」，它把叶片塞回树洞，背面正是你的敲击声谱。","a":"已读，9 秒打 8。期间若玩家没有使用攻击技能，叶片翻面。","b":"回信，10 秒打 12。叶片翻面时改成它自己失去 12 血。","counter":"可以正常答题、举盾和治疗。第一条忍住不攻击，等它回信再打。","pool":"苔团","words":["silent","wait","knock"],"tip":"它不是没回。它把草稿攒到明年春天才发芽。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E02","name":"驮钟鹿","zone":"雨杉林","role":"双响削角","hp":56,"look":"枝角间悬着两枚警钟，先后摆动。","field":"钟楼下的低枝挂满旧钟绳。鹿只在支路等候。","a":"巡夜，9 秒与 10.5 秒各打 6。两响均被全挡时削弱次招。","b":"角撞，12 秒打 18。上次两响均挡住则改打 10。","counter":"巡夜两响分别全挡，角撞从 18 降至 10。第一响前约 1 秒举盾。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["clock","forest","watch"],"tip":"静音巡夜的提议已经通过。负责解铃的人还没回来。","type":"支路精英","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L01","name":"年轮司鼓","zone":"雨杉林","role":"拆槌留拍","hp":76,"look":"朽木长成的熊，前臂各套一截中空老杉，胸腔里吊着一圈年轮。","field":"两枚树桩互相应答，沿树根走到空心大杉，选「合奏」。先敲空鼓也能看完仪式。","a":"一阶段按双槌、回声循环。双槌 12 秒打 20，主目标轻击每次拆一边减 6，最多两次。回声 9 秒打 10。","b":"半血后改为齐鸣、余震循环。齐鸣 10 秒和 11.5 秒各打 8。余震 12 秒打 18，每全挡一响减 5。","counter":"上半先轻击拆槌。下半齐鸣逐响判定，每全挡一响，余震减 5 点。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["forest","beat","wood"],"tip":"树根替它上过三百年鼓课。最后一次点名，整座山都到了。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M02","name":"双钟螺","zone":"盐潮滩","role":"一盾两响","hp":32,"look":"高低两层螺壳共用腹足，两枚珠舌一前一后摆动。","field":"滩上只有一道爬痕，听起来却像两只怪在接近。","a":"潮鸣，8 秒与 9.5 秒各打 6。首响落下后不再接受本次截频。","b":"推浪，10 秒打 9。","counter":"在第一响前约 1 秒举盾，三秒盾可以盖住两次落点。","pool":"潮壳蟹","words":["loud","wave","coast"],"tip":"涨潮闹钟有两个按钮。一个响，另一个再响一次。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M13","name":"盐锋虾","zone":"盐潮滩","role":"压低血线","hp":34,"look":"一只前螯长成半月盐刃，另一只小螯拖着生锈的潮钟舌。","field":"东侧浅滩留着一道深沟和一列细点，潮水退后它沿沟磨刃。","a":"开潮，11 秒打 18。起手时或读条中生命不超过一半，盐刃折断，本击改打 6。","b":"磨钳，9 秒打 9。","counter":"看它血条中线，算好两次轻击够不够折刃。打不进半血就先举盾。","pool":"潮壳蟹","words":["salt","knife","tide"],"tip":"它每晚把刀磨得薄如纸。东闸守夜人管这道工序叫自助拆刃。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moth","pilot":false},{"id":"M14","name":"扣钟鲎","zone":"盐潮滩","role":"挡住结壳","hp":31,"look":"铜钟似的扁圆背甲贴住沙面，长尾从钟沿弯成一根上弦杆。","field":"东闸背风处有半圆形盐圈，长尾扫过圈口时露出钟底的爪。","a":"扣沙，8 秒打 8。此击若未被盾全挡，鲎将沙压实，结算后获得 10 甲。","b":"翻钟，11 秒打 14，出手前余甲散落。","counter":"全挡扣沙，阻止它获得 10 甲。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"潮壳蟹","words":["sand","shell","shallow"],"tip":"沙滩上最后一个倒扣着的桶，经常会自己走回海里。","type":"地方怪","phase":"新增设计","levels":[1,2,2],"ally":"moth","pilot":false},{"id":"M15","name":"系缆鳐","zone":"盐潮滩","role":"选敌拆索","hp":32,"look":"菱形双翼撑起半张旧帆，尾部的活绳套穿过一只小潮钟。","field":"盐池东沿有两道并行的浅划痕，它会绕巡逻同伴游一周再折返。","a":"绞缆，11 秒打 16。套住一名同伴，独处时套自己。被套者受主目标攻击或阵亡即松索，本击降为 6。","b":"抖帆，8 秒打 10。上轮的绳套不保留。","counter":"先打绳圈标出的目标，再转向鳐。分击无法松索。","pool":"潮壳蟹","words":["rope","sail","tie"],"tip":"港里给它开过一回工钱，后来发现它每个结都打在同事身上。","type":"地方怪","phase":"新增设计","levels":[1,2,1],"ally":"moth","pilot":true},{"id":"M16","name":"漏盐鹈","zone":"盐潮滩","role":"截频泄盐","hp":35,"look":"长喙底下垂着沙漏形喉袋，袋口别着一枚开裂的钟扣。","field":"东桥外的脚印之间有一条白盐细线，停步时它会把漏出的盐铲回嘴里。","a":"满袋，12 秒打 20。若玩家对本招成功截频，袋口松脱，本击降为 5，仍按正常规则延时。","b":"空喙，8 秒打 8。","counter":"可花两能截频，换来低伤害和更多答题时间。若快能斩杀，也可省能直接过载。","pool":"潮壳蟹","words":["pour","bag","delay"],"tip":"装船净重永远对不上。它坚持说，起飞时盐确实都在。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moth","pilot":false},{"id":"R04","name":"描潮鲎","zone":"盐潮滩","role":"试探桥路","hp":34,"look":"墨盘似的半圆背甲拖着一根羽毛笔形长尾。","field":"标尺旁有细长墨迹。读尺后选一座桥，它会在沙上画出该桥的走向和巡逻侧，水位保持原样。","a":"泼墨 10 秒打 9。尾尖在自己的背甲上画一圈墨线。","b":"描边 11 秒打 12。开招时获 6 甲，余甲在出手前随墨线洗去。","counter":"第一轮趁墨未干先攻。若它已披甲，轻击即可打穿，或留能等退潮。","pool":"潮壳蟹","words":["sand","coast","cross"],"tip":"它画过一张完整的海图。涨潮后，只剩一个比例尺。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X02","name":"漏勺魟","zone":"盐潮滩","role":"一击收网","hp":28,"look":"身上密布圆孔，尾巴拴着一只比它还小的漏勺。","field":"退潮沟边有一片连水都兜不住的浅网。选「捞月亮」，它沿着漏光游上来，叼走月亮底下那枚旧纽扣。","a":"打捞，10 秒打 10。举起带孔的网，首个对它的主目标轻击会将网翻过来。","b":"收网，8 秒得 12 甲。网已翻面则得 0 甲，并从网里掉出纽扣砸自己 6 血。","counter":"先轻击翻网，再积攒过载。它落下的纽扣不进入背包。","pool":"潮壳蟹","words":["sand","fish","water"],"tip":"今晚战果，海水三桶。到岸时只剩桶。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E03","name":"沉碇鳐","zone":"盐潮滩","role":"耗能卸重","hp":54,"look":"翼尖各压一枚石碇，脱落后露出月牙形缺口。","field":"晒盐池外沿拖着两条深沟。鳐只在沟尽头的废水车下翻身，不踏上堤道。","a":"拖潮 12 秒打 10。读条内玩家实耗每满 2 能，它就甩掉一枚石碇，每轮最多两枚。","b":"压浪 10 秒打 8，每枚剩余石碇加 6，最高打 20。下次拖潮时重新挂碇。","counter":"两次轻击就能减掉一枚。三能过载后再开盾，可让下一浪只打 8。","pool":"潮壳蟹","words":["anchor","wave","sink"],"tip":"船长下过两次锚。第三次他决定把锚拴在船上。","type":"支路精英","phase":"新增设计","levels":[3,1,2],"ally":null,"pilot":false},{"id":"L02","name":"负岛母螺","zone":"盐潮滩","role":"潮线换挡","hp":80,"look":"壳顶是一小块干燥盐田，侧面两道潮线各悬一枚巨珠。","field":"沿背离海岸的潮痕走到搁浅盐岛。选「敲潮钟」请战，或选「把壳浇湿」看它下海。","a":"一阶段涨潮 10 秒打 14，若全挡或实际挡住至少 10 点，则次招退潮 9 秒落空，否则退潮打 9。","b":"半血后先退礁，8 秒得 12 甲。再起回涌，11 秒、12.5 秒各打 9，首响前主动破甲则两响锁定为各打 5。","counter":"涨潮全挡或实挡至少 10 点，退潮落空。下半在回涌首响前破甲。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"潮壳蟹","words":["island","sea","rise"],"tip":"地图上这座岛的位置每天都在变。卖地图的已经改卖船票。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M04","name":"窑背兽","zone":"赤陶坡","role":"抢先爆发","hp":32,"look":"层层窑砖护住脊背，歪烟囱吐火星。","field":"先看坡顶一串歪斜的烟。烟停时它正准备掉头。","a":"焙烧，12 秒打 20。","b":"热气，9 秒打 8。","counter":"长读条先攒 3 能估算击杀。来不及就留 1 能挡焙烧。","pool":"潮壳蟹","words":["warm","temperature","cook"],"tip":"刚烤好的陶罐都有点歪。窑在跑。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M17","name":"拉坯獭","zone":"赤陶坡","role":"趁软抢攻","hp":32,"look":"扁尾顶起旋转陶盘，两爪托着一只边沿还在晃动的湿罐。","field":"东窑口散着偏心泥圈，它在砖堆后蹲下拉坯，受惊时端着盘子跑。","a":"拉坯，10 秒打 11。泥坯未干，期间每次以獭为主目标的轻击额外打 4。","b":"烧定，9 秒打 12。陶盘已硬，本招期间没有轻击加成。","counter":"趁泥软连打三次轻击，共 36 伤。若已烧硬，攒能过载或举盾等下一盘。","pool":"苔团","words":["soft","mud","clay"],"tip":"每个罐子都是孤品。主要是上一批还没来得及晾干。","type":"地方怪","phase":"新增设计","levels":[1,2,2],"ally":"moth","pilot":false},{"id":"M18","name":"撞窑羊","zone":"赤陶坡","role":"接撞破角","hp":36,"look":"方砖垒成两根短羊角，砖缝里夹着隔热的草绳。","field":"东拱外侧的废砖墙缺了两块方口，它每次后退都踩进同一对蹄印。","a":"顶梁，12 秒打 18。护盾实际挡住至少 10 点就震掉砖角。","b":"回顶，9 秒打 14。上一撞若已断角，改打 5。出手后再装角。","counter":"顶梁实际挡住至少 10 点就能断角，回顶从 14 降至 5。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["stone","knock","rock"],"tip":"修窑的师傅从不问它撞坏了哪面墙，只问新门开在哪边。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M19","name":"传砖猴","zone":"赤陶坡","role":"阻断接力","hp":29,"look":"尾巴卷成吊钩，背后插着两片像翅膀的长窑砖。","field":"东侧砖垛总有一层错开半块，它蹲在高处等下方的同伴伸爪。","a":"递砖，9 秒后标记同伴接砖，下一次新起手的攻击加 5 基础伤，最高 20。独处时自接，目标阵亡则落空。","b":"甩钩，9 秒打 10。若独自接砖，此击打 15。","counter":"先杀猴或接砖者都能阻断递砖。砖未用完不叠加，不改变已经亮出的读条。","pool":"苔团","words":["monkey","give","hand"],"tip":"它找了份日结的活。东窑到西窑算一趟，西窑搬回来又算一趟。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":true},{"id":"M20","name":"吃灰鼹","zone":"赤陶坡","role":"凑整泄压","hp":33,"look":"扁鼻像风箱拉杆，背上的砖烟道排着两个能翻起的小盖。","field":"东窑砖堆下偶尔冒出两缕灰烟，隆起的土包会追着落灰的方向移动。","a":"憋灰，11 秒打 16。本招内累计实耗充能恰好达到 2 时开盖，本击固定降至 4。跳过 2 则无效。","b":"掘土，8 秒打 9。下轮憋灰重新计数。","counter":"两次轻击、轻击加举盾或一次普通截频都能开盖。若过载能击杀就不必凑数。","pool":"苔团","words":["dust","earth","soil"],"tip":"开窑时师傅们围着它等第二声喷嚏，等到的常常是午饭铃。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moth","pilot":false},{"id":"R05","name":"拓瓦犰狳","zone":"赤陶坡","role":"预演岔路","hp":36,"look":"背甲像一排弧瓦，肚皮下藏着两块能拼成砖拱的泥模。","field":"沿湿泥滚痕找到它。读过爆破注记后，可选一边看它压下泥模，另一边同步合拢，真墙不动。","a":"滚印 11 秒打 13。若玩家用轻击命中过它，本次滚印后留下一枚裂印。","b":"合瓦 9 秒打 8。无裂印时开招得 8 甲，有裂印则不获甲。出手前清除余甲和裂印。","counter":"开局先敲一记，留下裂印，也可直接攒能在滚印前击败它。","pool":"苔团","words":["mud","stone","dry"],"tip":"它拒绝在成品上留爪印，理由是刚洗过手。","type":"游荡怪","phase":"新增设计","levels":[2,1,1],"ally":null,"pilot":false},{"id":"X03","name":"撤回泥偶","zone":"赤陶坡","role":"挑一招留","hp":32,"look":"腹部一排湿泥手印，脑袋顶着弯箭头形的拉坯把手。","field":"在废坯台按下手印，再选「抹平」。泥偶很礼貌地伸出手，把你的指纹一个个按回原处。","a":"留痕 11 秒打 8。记录最后一记主攻的轻重类型。","b":"撤回 9 秒。轻型印使它自损 8，重型印使它得 8 甲，未取样则打 8。","counter":"留痕结束前补一记轻型主攻。轻击或 1–2 费直击法术算轻型，过载或 3–5 费直击法术算重型。只看主目标，纯持续和辅助不取样。","pool":"苔团","words":["hand","earth","repeat"],"tip":"对方撤回了一条消息，并留下了八百块砖。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E01","name":"守财蜥","zone":"赤陶坡","role":"留能验资","hp":56,"look":"颈扇露出三枚方孔铸币，双手向前摊开。","field":"窑后散落三枚不肯离开阴影的铜钱。选择挑战才开战。","a":"验资，10 秒打 12。结算时玩家存活且至少有 3 能，蜥自身失去 12 血。","b":"扫尾，10 秒打 14。","counter":"有 4 能可花 1 能举盾。剩 3 能时比较承伤与保命，别为反伤倒下。","pool":"潮壳蟹","words":["wealth","budget","rich"],"tip":"它只看余额，至今没成交过一笔。","type":"支路精英","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L03","name":"百窑陶母","zone":"赤陶坡","role":"选烧何物","hp":84,"look":"一座嵌满小陶脸的移动陶窑，左右手各托一只未烧的泥碗。","field":"烟从废窑底下往地里钻。将裂碗扣在地上可听见合唱，选「开窑」后才开战。","a":"塑形 12 秒打 12。上釉 9 秒，塑形首记主攻为轻型则得 4 甲，其余得 12 甲。","b":"半血后反烧 12 秒打 20，首记主攻为重型则降至 8。摔碗 9 秒打 10。","counter":"每轮重采。塑形先轻，反烧先重。轻击或 1–2 费直击法术算轻型，过载或 3–5 费直击法术算重型。只看主目标，纯持续和辅助不取样。","pool":"苔团","words":["oven","pot","heat"],"tip":"每张脸都坚持说自己才是原作。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M03","name":"缝灯蛛","zone":"灯芯泽","role":"先断丝","hp":32,"look":"腹部像亮灯囊，丝线两端各有一枚同形绳结。","field":"一条发亮的丝在芦苇间移动，线尽头总有另一盏灯。","a":"牵丝刺，8 秒打 8。起手给同伴套 12 点丝幕，独处套自己。","b":"挑灯，9 秒打 10。","counter":"选中蛛作主目标，轻击一次断丝，再决定是否换靶。","pool":"引路蛾","words":["lamp","silk","connect"],"tip":"它给所有人补灯，唯独自己的灯一直漏。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M21","name":"剪芯螳","zone":"灯芯泽","role":"轻重接招","hp":35,"look":"两片细长前臂交成剪刀，刃口各衔一粒橙亮的灯花。","field":"远离灯绳的芦苇尖被剪得齐平，它贴着芦秆横移，经过处落下细碎灯花。","a":"合剪，13 秒打 17。期间先轻击螳再过载，均以螳为主目标，过载额外打 8，限一次。","b":"修芯，8 秒打 8，旧的轻击标记失效。","counter":"先花一能试刃，再攒三能接过载，共打 46。来不及凑齐时，可改用护盾。","pool":"引路蛾","words":["lamp","bright","spark"],"tip":"它修灯芯从来不收钱。守灯员付出的代价是每月换一次刘海。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moss","pilot":false},{"id":"M22","name":"照水黾","zone":"灯芯泽","role":"全挡引光","hp":30,"look":"四条撑水长腿托起纸灯，倒影里多出一对细短的触角。","field":"廊外水面有六个移动的浅窝，靠岸才看见它用两根触角拨动灯影。","a":"投光，8 秒打 9。若护盾全挡，下一招的落点改到水黾身上，并标出反向箭头。","b":"回照，9 秒打 12。若已反向，改为水黾自身失去 8 血，玩家不受伤。","counter":"全挡投光，下一招回照改为它自己失去 8 血。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"引路蛾","words":["mirror","shine","reflection"],"tip":"第一次见到自己的倒影，它愣了足足九秒。现在每次都一样。","type":"地方怪","phase":"新增设计","levels":[1,1,3],"ally":"moss","pilot":true},{"id":"M23","name":"连盏鲤","zone":"灯芯泽","role":"借光分击","hp":32,"look":"背鳍分成一大一小两盏鱼灯，中间穿着一根细藤。","field":"水草后亮起成对的光点，它跟着巡逻同伴游，始终不碰木廊上的灯索。","a":"串灯，10 秒打 12。标记一名同伴，该目标首次受主目标攻击时鲤另失 8 血。独处时鲤首次受主目标攻击额外失 4 血。","b":"摆尾，8 秒打 10，断开灯线。","counter":"先打连线对象，一击伤两只。对方倒下不转挂，额外伤害不触发分击。","pool":"引路蛾","words":["follow","connect","light"],"tip":"灯廊上的绳只管下一盏，鱼背上的绳专管上一条鱼的麻烦。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M24","name":"卖油狸","zone":"灯芯泽","role":"余能换伤","hp":34,"look":"大尾巴绕成提壶把，腰间三只刻度油瓶会随步伐前后摇晃。","field":"廊外树桩旁漂着三个油圈，它每走几步就停下来把尾巴上的灯油拧回瓶里。","a":"兑油，12 秒打 13。首次以狸为主目标的轻击，按扣费后剩余充能每点额外打 3，最多加 9。","b":"泼油，9 秒打 11，本招期间不兑油。","counter":"攒到四能再轻击可打 17，余下三能仍能过载。若还得防守，提前轻击也有收益。","pool":"引路蛾","words":["lamp","sell","market"],"tip":"账本上写着买三送一。送的是一张提醒下次带瓶来的纸条。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"R06","name":"折灯水黾","zone":"灯芯泽","role":"看灯联动","hp":30,"look":"六条细腿撑开两盏折纸灯，脚下的涟漪像小号灯廊。","field":"循着双圈水纹靠近。选一盏灯，它会在水面用纸灯演示受牵连的位置，末灯单独起落。","a":"点水 8 秒打 7。两盏纸灯一明一暗，预告下一招的基础伤害为 14。","b":"合灯 11 秒打 14。读条内成功举盾或实际增加法盾，折灯一次，基础伤害降至 9。","counter":"合灯期间举盾或获得新法盾即可折灯。已有法盾、满盾刷新和减伤都不触发。","pool":"引路蛾","words":["light","lamp","dark"],"tip":"这里的灯不怕水。怕水的是那份写着防水的说明书。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X04","name":"路灯鱼","zone":"灯芯泽","role":"隔招点亮","hp":30,"look":"头顶弯杆挂一盏小灯，身后总有两条只露眼睛的小鱼。","field":"在两盏相向的废灯旁选「站中间」。小鱼各游一边，它却从你脚下升起来给你撑灯。","a":"亮灯，9 秒打 10。全挡此击，灯罩里会多一枚小影子。","b":"散场，10 秒打 14。若有影子，小鱼提灯游走，本招落空并清掉影子。","counter":"全挡亮灯，下一招散场落空。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"引路蛾","words":["lamp","alone","friend"],"tip":"一开始只是来照个亮，后来被邀请参加了婚礼。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E04","name":"剪影鹭","zone":"灯芯泽","role":"择时暴露","hp":50,"look":"一长一短两片剪刀喙，翅下藏着一排折扇形灯罩。","field":"灯廊外的芦苇被剪成整齐的斜茬。鹭站在断桩上，只啄水里的倒影。","a":"掀帘 10 秒打 11。预告下一招的两种灯影，期间若放过过载就亮起长喙图案。","b":"落剪通常 9 秒打 9，长喙亮起则 13 秒打 21。灯影在本招开始时锁定。","counter":"先轻击或举盾，等短喙锁定再过载。若已触发长喙，多出的 4 秒正好可用来抢杀。","pool":"引路蛾","words":["shadow","appear","bright"],"tip":"剪影摊招牌写着立等可取。等了半天，它只肯把影子还给我。","type":"支路精英","phase":"新增设计","levels":[2,1,1],"ally":null,"pilot":false},{"id":"L04","name":"千灯渡婆","zone":"灯芯泽","role":"决定灯向","hp":76,"look":"一只披着芦苇蓑衣的巨鹭，喙下挂着摆渡灯，水里有一艘空船。","field":"走到不靠岸的旧渡口，放下一只空灯。选「送它走」能看完送渡，选「逆渡」才发起挑战。","a":"一阶段引渡 11 秒打 14，期间轻击一次可把灯拨向鹭。过河 9 秒打 10，灯朝鹭则由它承受 10。","b":"半血后双向渡 12 秒打 16，每次轻击都会翻转灯向，初始朝玩家。归岸 10 秒打 14，由灯指向的一方承受。","counter":"上半拨一次即可，下半看灯头和箭头。过载不翻灯，结算后灯归位。","pool":"引路蛾","words":["lantern","guide","alone"],"tip":"她载人不收钱，只问岸上还有没有人等你。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M05","name":"风鸢","zone":"风车原","role":"挡后延时","hp":32,"look":"布翼沿竹骨折叠，三段风带贴着地面掠过。","field":"风带先绕麦秆一圈，随后整个身体压低。","a":"掠过，7 秒打 7。全挡会让下一次俯冲推迟 3 秒。","b":"俯冲，11 秒打 15。掠过被全挡时变为 14 秒。","counter":"全挡掠过，下一次俯冲推迟 3 秒。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["fly","grass","speed"],"tip":"风停时，它会若无其事地往前走几步。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M25","name":"剪穗螳","zone":"风车原","role":"连击破绽","hp":31,"look":"两柄镰足一长一短，合起时像一把豁口剪刀。","field":"草穗齐腰折断，沿断口找过去，能看见它侧着身子逆风割草。","a":"合剪，8 秒打 14。读条中连续两次以它为主目标轻击，第二击额外打 8，每条限一次。","b":"磨镰，10 秒打 9。合剪的连击记录不带入下一招。","counter":"先连打两次，基础伤害合计 24。来不及补第三击就留一点举盾。","pool":"苔团","words":["grass","cut","sharp"],"tip":"站里的园丁请过它一次。第二天，草地和晾衣绳一样高。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M26","name":"滚帆羊","zone":"风车原","role":"借力反弹","hp":35,"look":"弯角撑着半张旧帆，四蹄缩拢时只露出圆滚滚的毛边。","field":"山坡有一道压平的草辙。它沿草辙滚下，再绕到背风面慢慢爬坡。","a":"下坡冲，11 秒打 14。撞到盾时，羊自身失去等同实际挡伤的生命，最多 8 点。","b":"翻身蹬，8 秒打 10。蹄子着地，这一击不反弹。","counter":"下坡冲按实际挡伤反弹，最多 8 点，部分挡住也有效。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"潮壳蟹","words":["wind","sail","fall"],"tip":"它学会了顺风下坡。上坡那一课，教练至今没追上它。","type":"地方怪","phase":"新增设计","levels":[1,2,1],"ally":"moth","pilot":false},{"id":"M27","name":"报风雉","zone":"风车原","role":"压住领唱","hp":29,"look":"喉头有一只横笛形气囊，三片长尾羽竖起来像音叉。","field":"风车外圈传来三声短哨。它朝同伴抬尾示意，独处时对着自己的影子唱。","a":"领唱，9 秒打 7。标记同伴，独处标自己。若标记者未被主攻命中，下次新起的伤招加 4，最高 20，不叠加。","b":"啄风，9 秒打 10。若自己带有领唱加成，本招消耗加成。","counter":"先轻击尾羽指向的目标，或在唱完前击败雉。","pool":"引路蛾","words":["song","sound","direction"],"tip":"本来只打算报风向，后来发现合唱团管饭。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M28","name":"蒲囊狸","zone":"风车原","role":"满能借风","hp":34,"look":"一对蓬松的蒲绒颊囊拖着细带，越鼓越像两只小气球。","field":"一串白绒在空中绕圈。它会抓住风带飘过田埂，再落回原来的草窝。","a":"鼓颊，12 秒打 15。首次充满 5 能，颊囊漏气，读条顺延 5 秒。开招已满也生效，每条限一次。","b":"吐绒，8 秒打 8。此时攒满能不会延时。","counter":"已有四能可以再等一题，争取额外时间。离满能太远就正常举盾。","pool":"潮壳蟹","words":["air","bag","float"],"tip":"请别拿它当风向标。它只指着有吃的那一边。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moth","pilot":true},{"id":"R07","name":"追袖鼬","zone":"风车原","role":"辨认风向","hp":30,"look":"尾巴套着一截旧风袖，鼻尖顶着一只三叶草风标。","field":"草丛中一截布袖时隐时现。选一座风车，它从十字地标中心奔向该塔的下风口，停下后尾袖顺风伸直。","a":"滑草 8 秒打 8。若这一招被截频，风袖打结，下一招多读 4 秒。","b":"甩袖 9 秒打 12。打结时改读 13 秒，出手后解开。","counter":"可以截频争取两段时间，也可以在滑草前攒出三能过载，视剩余血量收尾。","pool":"苔团","words":["grass","hill","wild"],"tip":"风停时它还在跑。据说是为了给风做个示范。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X05","name":"带薪风滚草","zone":"风车原","role":"主动歇风","hp":28,"look":"长着小短腿的蓬草球，草梗上别着一张圆形考勤牌。","field":"在废风车背风面拨到「休息」。风停了，草球还在认真原地打滚。把考勤牌翻过来即可收录。","a":"打卡，8 秒打 8。记录玩家是否在此条内施放过技能，答题不计。","b":"摸鱼，12 秒回 8 血。若无人刷卡，它睡过头，本次改为失去 8 血。","counter":"第一条只答题可让它睡过头。血低时照常举盾，第二条抢在回血前收掉。","pool":"苔团","words":["grass","sleep","clock"],"tip":"风力零级，工时八小时，滚动距离三公里。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E05","name":"逆帆鲟","zone":"风车原","role":"截频改道","hp":52,"look":"鼻端伸出分叉桅杆，背鳍撑起一面有补丁的三角帆。","field":"北站侧后方的麦穗总朝两边倒伏。鲟沿草浪逆行，到了篱笆便调头。","a":"抢风 9 秒打 8。若本招被截频，缆绳脱钩，下一招的帆面立刻卷起。","b":"撞桅 10 秒打 20。卷帆时改为 14 秒打 10，结算后重新系缆。","counter":"在抢风阶段花两能截频能同时改变两招。错过后仍可延后撞桅，用盾减伤。","pool":"潮壳蟹","words":["sail","steer","drift"],"tip":"明明四周全是草，它晕起船来却比谁都认真。","type":"支路精英","phase":"新增设计","levels":[2,3,3],"ally":null,"pilot":false},{"id":"L05","name":"驭风牧鲸","zone":"风车原","role":"拿风换时","hp":78,"look":"长须鲸形的风囊，八片风帆左右交替展开，腹下悬着草籽。","field":"看草浪分出一道航道。放开地锚可远观迁徙，拉紧白索才挑战。","a":"一阶段低飞 9 秒打 9，全挡后尾浪由 10 秒延至 15 秒，尾浪打 16。","b":"半血后逆风 12 秒打 18。读条中累计实耗每满 2 能，随后顺风的 8 秒读条加 3 秒，最多两次。顺风打 14。","counter":"全挡低飞，尾浪延后 5 秒。半血后改在逆风时花能。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["whale","high","fly"],"tip":"它迁徙时不认方向，只数经过多少座磨坊。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M06","name":"秤尾鼠","zone":"旧港","role":"主动清能","hp":32,"look":"弯尾下悬铜盘，两枚独立砝码随充能落盘。","field":"尾盘擦过磅房地板留下弧线。靠近时它会把硬币藏进胸毛。","a":"藏钱，8 秒结算。每剩 1 能，鼠得 4 甲，最多 8 甲。","b":"拍秤，9 秒打 10。","counter":"在藏钱结束前花掉充能。只看能量槽，金币不会减少。","pool":"潮壳蟹","words":["coin","weigh","balance"],"tip":"它把自己的尾巴也算进了毛重。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"crab","pilot":false},{"id":"M29","name":"封箱犰狳","zone":"旧港","role":"首击取舍","hp":30,"look":"背甲像一摞合拢的木箱盖，腰间绕着一圈带齿的打包钢带。","field":"码头散着咬断的钢带。人一靠近，最小的木箱就会自己挪窝。","a":"收带，10 秒打 11。读条中第一次挨打后若仍存活，立刻获得 8 甲，收带结算前清掉余甲。","b":"弹盖，9 秒打 13。箱盖敞开，挨打不再收紧钢带。","counter":"蓄能一击制胜。若钢带已收紧，留盾等开盖，别打快过期的甲。","pool":"潮壳蟹","words":["cargo","dock","metal"],"tip":"理货员点了三遍，数量都对。就是箱号每次都排得不一样。","type":"地方怪","phase":"新增设计","levels":[3,3,2],"ally":"crab","pilot":false},{"id":"M30","name":"回执鹈鹕","zone":"旧港","role":"举盾签收","hp":33,"look":"长喙下挂着信袋似的皮囊，喙尖长了一枚方方正正的硬印。","field":"一排方印从栈桥延伸到邮筒。它来回敲着空木板，等人伸手签收。","a":"投递，9 秒打 10。护盾全挡算签收，印章翻面。","b":"二次派送，10 秒打 16。已签收则改为整理回执 10 秒，伤害为 0，清除签收记录。","counter":"全挡投递即可签收，下一次派送不造成伤害。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"引路蛾","words":["letter","name","delivery"],"tip":"退件原因写着“收件人拒绝伸手”。目击者说他当时正在游泳。","type":"地方怪","phase":"新增设计","levels":[1,1,4],"ally":"crab","pilot":false},{"id":"M31","name":"理货八爪鱼","zone":"旧港","role":"按签追击","hp":32,"look":"左右四对短腕各攥一截粉笔，头顶夹着两张锯齿货签。","field":"木桩上有一串正字。它每经过一根桩，就在原处添一笔。","a":"串单，10 秒打 10。给同伴挂签，独处挂自己。主攻命中带签者，八爪鱼另失 6 血并撕签。到时或目标死亡即摘签。","b":"复点，8 秒打 9。若刚才被撕签，改打 5。","counter":"先打带签的，顺手伤到八爪鱼，还能压低下一击。","pool":"引路蛾","words":["list","order","box"],"tip":"它坚称数了八遍。其实是八只手各数了一遍。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"crab","pilot":true},{"id":"M32","name":"候泊獭","zone":"旧港","role":"截频脱缆","hp":36,"look":"两条粗缆交叉盘在背上，扁尾末端拖着一枚小锚。","field":"锚链从岸边一直拖进浅水。它围着空泊位打转，听见汽笛就往后退。","a":"绞缆，12 秒打 19。截频除了正常延时，还会绷断缆绳使獭失去 10 血，每条限一次。","b":"甩尾，9 秒打 8。锚已收回，截频只保留原有效果。","counter":"两能截频换时间和反伤。若只差一击，轻击更省。","pool":"潮壳蟹","words":["anchor","rope","delay"],"tip":"它报的 ETA 一向很准。至于 ETB，得等前面那只先把锚拔出来。","type":"地方怪","phase":"新增设计","levels":[3,1,2],"ally":"crab","pilot":false},{"id":"R01","name":"叼签鸥","zone":"旧港","role":"跟踪货签","hp":32,"look":"喙边挂一张打孔货签，飞低时露出封印。","field":"跟随它找到货运单，也可主动挑战。先看货签去向再决定。","a":"衔签，10 秒后得 8 甲。","b":"俯啄，9 秒打 11。","counter":"跟随不必开战。若挑战，先抢伤害，或等它得甲再破甲。","pool":"潮壳蟹","words":["ship","trade","check"],"tip":"单子在飞，货还在等。","type":"游荡怪","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X06","name":"空箱蜗牛","zone":"旧港","role":"先验空箱","hp":32,"look":"背着一只四角带锁的空货箱。两根触角各挂一条封志。","field":"在空箱区查看一行持续增加的毛重，再选「复磅」。它把头缩回箱子，磅单立即多出一条收货人签名。","a":"申报空箱，10 秒后获得 16 甲。主目标轻击一次就能敲出回声，查验成功改得 0 甲。","b":"补单，9 秒打 12。若上次查验成功，箱门反弹，本招改打 6 且它自己失去 6 血。","counter":"先花 1 能敲箱。即使过载也能打穿，敲箱则连下一招也变轻。","pool":"潮壳蟹","words":["ship","check","weigh"],"tip":"收货人写着「本人」。签收后，它连箱一起走了。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E06","name":"骑缝鹈鹕","zone":"旧港","role":"交替用招","hp":56,"look":"上下喙各嵌半枚红章，合嘴时正好印在鼓起的单据袋上。","field":"废磅房门前铺满对折的空白运单。它守在废轨末端，不占仓门和移箱机。","a":"收单 11 秒打 10。记下本招内前两次成功施放的技能，两个图标并排显示。","b":"退单 11 秒打 14。若两个图标相同，开招时另获 10 甲，空栏不算重复。余甲在出手前清除。","counter":"轻击后接盾，或只用一次过载。若已经重复出招，等甲过期再打也行。","pool":"潮壳蟹","words":["cargo","port","load"],"tip":"退单理由是两页骑缝章没对齐。经查，盖章时它打了个嗝。","type":"支路精英","phase":"新增设计","levels":[3,2,2],"ally":null,"pilot":false},{"id":"L06","name":"压舱巨螯","zone":"旧港","role":"空载与满载","hp":82,"look":"双钳各挂一个深水吊斗，左斗刻空圈，右斗刻三条横线。","field":"两道吊索围着一口干船坞。选「卸钩」看它捞回沉物，选「试吊」挑战它。","a":"一阶段空箱 10 秒打 10，每剩 1 能它得 4 甲，最多 12。再放吊钩，10 秒打 14。","b":"半血后重箱 12 秒打 15。玩家存活且结算时至少有 3 能，配重砸它自己 16 血。再放甩钩，9 秒打 12。","counter":"先花空，后留三。换相时吊斗翻面，空圈换成三条横线，提前告诉你下一条规则。","pool":"潮壳蟹","words":["ship","balance","weigh"],"tip":"全港都在等它卸完最后一箱。箱子底下坐着它自己。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M07","name":"棱镜貂","zone":"晶辉洞","role":"小额过载","hp":32,"look":"尾尖三枚晶片合拢，投出长短不同的光束。","field":"地上三条短光带会一起转向，尾尖才是光源。","a":"聚光，11 秒打 14。首个以貂为主目标的过载消耗 3／4／5 能时，额外打 10／5／0。","b":"尾扫，8 秒打 8。","counter":"三能过载能打到基础 40。先看剩余血量，再决定要不要继续攒。","pool":"引路蛾","words":["mirror","shine","bright"],"tip":"越贵的光越不打折。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moss","pilot":false},{"id":"M33","name":"裂谱蝠","zone":"晶辉洞","role":"轻击引爆","hp":35,"look":"两翼外缘像断开的彩窗，胸前嵌着一条细长的亮缝。","field":"洞顶有一束细光反复开合。每次翅膀张开，石壁上就多一条短暂的裂纹。","a":"展翼，11 秒打 15。轻击点亮胸缝，随后过载额外打 9。两次都须主攻蝠，每条限一次。","b":"倒挂，9 秒打 8。双翼合拢，清除未用的亮缝。","counter":"有四能先轻击再过载，基础合计 47。能量紧张就先挡展翼。","pool":"引路蛾","words":["wing","light","flash"],"tip":"白天倒挂，夜里也倒挂。倒影看着倒是一直站得很直。","type":"地方怪","phase":"新增设计","levels":[1,1,2],"ally":"moss","pilot":false},{"id":"M34","name":"照壁獐","zone":"晶辉洞","role":"镜面卸力","hp":30,"look":"额前长着一面椭圆银镜，耳后两片暗色绒毛像一对收拢的帘子。","field":"先在洞壁看见跑动的白斑，再低头找它。它总贴着反光井外沿走。","a":"照面，10 秒打 12。镜面抵消首次所受攻击的至多 10 点伤害后碎裂，到时也消失。","b":"低头撞，10 秒打 13。镜面朝下，本条内攻击不受削减。","counter":"别拿过载试镜。用一次轻击碎镜，或先挡住照面，等它低头再出手。","pool":"引路蛾","words":["mirror","reflection","bright"],"tip":"照镜子时它不怕陌生人，怕的是陌生人也有一面镜子。","type":"地方怪","phase":"新增设计","levels":[1,3,1],"ally":"moss","pilot":false},{"id":"M35","name":"补棱蚌","zone":"晶辉洞","role":"截断修补","hp":28,"look":"蚌壳边缘缺了一角，一圈小晶片像针脚般沿着缺口转动。","field":"地上有一串刚补好的亮石。顺着新鲜的接缝找，能看到它拖着晶片爬行。","a":"补棱，9 秒打 7，另给开招时的同伴回 8 血，独处修自己，不超上限。截频或受护者倒下可取消恢复。","b":"抛片，9 秒打 11，此时没有修补效果。","counter":"先打脆弱的蚌或抢杀受护者。来不及击杀就用截频。","pool":"潮壳蟹","words":["crystal","shape","help"],"tip":"考察队在洞口留下一块拼图。第二天，所有缺口都被补成了实心。","type":"地方怪","phase":"新增设计","levels":[3,1,1],"ally":"moss","pilot":false},{"id":"M36","name":"藏辉鼹","zone":"晶辉洞","role":"调整奇偶","hp":33,"look":"长鼻前架着两排透镜，一边少了一格，光点总是成对挪动。","field":"泥堆上总有两列成对的小孔，最后一颗发亮的石子被它单独衔在嘴里。","a":"对光，11 秒后按剩余充能结算。偶数含零打 16，奇数打 6。伤害预告实时更新。","b":"钻岩，9 秒打 10，不检查充能。","counter":"两能时花一点举盾，恰好剩一能。等快出手时再定，举盾也会改变奇偶。","pool":"引路蛾","words":["pair","dark","shine"],"tip":"矿工怀疑它偷了一颗宝石。它说自己只是把单数藏起来了。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moss","pilot":true},{"id":"R08","name":"描棱盲鳗","zone":"晶辉洞","role":"触读刻纹","hp":32,"look":"额前两根晶须像描针，背鳍能拱成圆、三角和菱形。","field":"循岩壁的细亮划痕找到它。选择已点亮的柱座，它会用背鳍描出该柱当前形状，并在地面留下一道同形光斑。","a":"扫须 9 秒打 10。若期间没有发动主动攻击，晶须便收回洞中。","b":"折返 10 秒打 14。晶须收回时改为打 8，结算后重新伸出。","counter":"可以守住第一击再过载。若有把握一击结束，直接进攻也无妨。","pool":"引路蛾","words":["shine","notice","bright"],"tip":"采光井里唯一不怕眩光的向导，每晚都要摸黑检查灯有没有关。","type":"游荡怪","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X07","name":"低配水晶兽","zone":"晶辉洞","role":"关掉反光","hp":30,"look":"身体只有几块大晶面，周围却漂着一整圈复杂的假倒影。","field":"在观景石上选「闭一只眼」。倒影全部消失，只剩六个面的小兽。此选项与真实画质设置无关。","a":"全开，11 秒打 16。第一次受到截频或主目标过载时，镜面全部熄灭，伤害降为 6。","b":"省电，10 秒打 8。镜面熄灭时它额外失去 6 血，然后恢复反光。","counter":"两能截频可以同时争取时间和关闭镜面。三能过载也能关镜，剩余生命不超过 30 时基础伤害就足够收尾。","pool":"引路蛾","words":["mirror","picture","light"],"tip":"它坚称自己有一万根毛。开了倒影确实有。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E07","name":"倒刻螳","zone":"晶辉洞","role":"反向破镜","hp":50,"look":"双镰内侧一面凹、一面凸，合拢时拼成倒置的菱形镜。","field":"采光井旁的盲巷有成对划痕。它用镰背磨平碎晶，遇光就朝石壁转身。","a":"取样 12 秒打 9。记下第一记主攻的轻重类型，之后不覆盖。","b":"翻刻 12 秒打 18。用另一类型主攻击中降至 8，未取样则打 12。","counter":"翻刻时用相反类型破解。轻击或 1–2 费直击法术算轻型，过载或 3–5 费直击法术算重型。只看主目标，纯持续和辅助不取样。","pool":"引路蛾","words":["mirror","reflection","remember"],"tip":"它抄得很像，直到第一次听写。整行字得从纸背面看。","type":"支路精英","phase":"新增设计","levels":[1,3,1],"ally":null,"pilot":false},{"id":"L07","name":"折光廊蛇","zone":"晶辉洞","role":"校准过载","hp":78,"look":"七段透明躯体在洞顶首尾相接，头部是唯一没有倒影的晶蛇。","field":"循着没有倒影的缺口绕至井后。转开遮镜板看蜕皮，合拢两片镜才挑战。","a":"一阶段窄光 12 秒打 14。首个主目标过载实耗 3 能时，蛇额外失去 12 血。接着扫镜 9 秒打 10。","b":"半血后宽光 14 秒打 20。读条中首次到达 5 能便裂镜，伤害降至 6，入招已满也生效。随后卷尾 10 秒打 12。","counter":"晶节亮三格时直接过载，亮五格时先攒满再花。错过窗口仍可照常举盾。","pool":"引路蛾","words":["mirror","bright","shine"],"tip":"测量员给它量过三次身长，三次都走回了原点。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"M08","name":"鼓炉蟾","zone":"灰烬炉","role":"破甲降温","hp":32,"look":"风箱喉囊鼓起，两扇炉门咬合，门缝透出火光。","field":"泵房旁的灰随它一呼一吸向两边分开。","a":"鼓炉，起手得 12 甲，12 秒打 20。全部破甲后此招降为 8。","b":"喷灰，9 秒打 9。","counter":"用截频破甲并延时，或两次轻击拆门。读条上的伤害会随之下降。","pool":"引路蛾","words":["door","red","open"],"tip":"请勿投喂木炭。上次投喂以后，整个班组提前下班了。","type":"地方怪","phase":"已有模型","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M37","name":"焦壳蜈蚣","zone":"灰烬炉","role":"抢压半血","hp":36,"look":"身子卷成半圈，前半截通红，后半截挂着焦黑的散热鳍。","field":"炉台外有两列细密爪印，爪印间的焦痕在转弯处突然中断。","a":"连炉，10 秒打 18。生命一降至一半或以下，本招降为 6，入招时已过线也生效。","b":"甩节，8 秒打 10。尾节独立发热，不受半血影响。","counter":"争取把它压到血条中线以下。高血量时三能过载比两次轻击更容易过线。","pool":"苔团","words":["burn","heat","line"],"tip":"炉工给每节甲都编了号。刚编到一半，前面几节已经下班了。","type":"地方怪","phase":"新增设计","levels":[1,1,1],"ally":"moth","pilot":false},{"id":"M38","name":"扇灰龟","zone":"灰烬炉","role":"余盾反击","hp":34,"look":"龟壳像一把摊开的折扇，扇骨之间夹着薄薄的白灰。","field":"地上出现扇形无灰区。它把灰扫成一堆，转身时又全吹了回去。","a":"扬灰，9 秒打 8。全挡时记下撞击后的余盾值，最多 8 点。","b":"拍壳，10 秒打 14。首次主目标轻击龟时加上余盾记录，用后或读条结束时清空。","counter":"全挡扬灰后，两盾剩余总量加到下次轻击，最多 8 点。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["dust","protect","stone"],"tip":"值班牌上写着“今日已除灰”。翻到背面，写着“明天还得来”。","type":"地方怪","phase":"新增设计","levels":[2,1,1],"ally":"moth","pilot":false},{"id":"M39","name":"送炭鼬","zone":"灰烬炉","role":"追炭换靶","hp":30,"look":"背着漏火的小炭篓，长尾卷住一块方炭，尾尖泛着橙光。","field":"沿路的炭粒忽明忽暗。遇到同伴，它就把尾巴上的方炭递过去。","a":"递炭，10 秒打 12。鼬先持炭。主攻命中持炭者额外打 4 并传炭给同伴，最多两次。只剩一敌时炭归它。","b":"空篓，9 秒打 9。收回方炭，下轮从鼬开始。","counter":"主攻持炭者加 4，最多传两次。直击法术只加主目标首段，溅射、纯持续和召唤不传炭。","pool":"引路蛾","words":["carry","flame","spark"],"tip":"筐底的洞是故意留的。送完炭，它得跟着火星找回家的路。","type":"地方怪","phase":"新增设计","levels":[1,2,3],"ally":"moth","pilot":true},{"id":"M40","name":"汽阀钳虫","zone":"灰烬炉","role":"混用技能","hp":35,"look":"两钳像两把活动扳手，头顶三根长短不一的排汽管依次冒白气。","field":"泵房外传来三次排气声。它巡查废管，不碰机关手轮。","a":"憋压，13 秒打 20。每成功使用一种不同技能，打开一根汽管，基础伤害减 4，最多三根。","b":"夹击，8 秒打 9。三根汽管合拢，下一轮重新计数。","counter":"轻击再举盾即可降至 12。若还有余力，截频再降 4，重复技能不多算。","pool":"引路蛾","words":["steam","alarm","noisy"],"tip":"三根汽管分别负责泄压、报警，以及跟隔壁那只吵架。","type":"地方怪","phase":"新增设计","levels":[2,1,2],"ally":"moth","pilot":false},{"id":"R02","name":"拾炭貘","zone":"灰烬炉","role":"嗅探密室","hp":32,"look":"分节长鼻贴地，铲形鼻尖卷起一块蓝纹冷炭。","field":"稳定熔炉后跟着它找冷却密室。可以主动挑战。","a":"卷炭，11 秒打 14。","b":"伏地，8 秒回 6 血，满血时改用卷炭。","counter":"先办完炉区任务再跟随。若开战，在伏地读条内集中输出。","pool":"苔团","words":["cold","stone","heat"],"tip":"炉区唯一一个下班时鼻子比上班时更干净的。","type":"游荡怪","phase":"已有模型","levels":[1,1,1],"ally":null,"pilot":false},{"id":"X08","name":"返工火鸡","zone":"灰烬炉","role":"只补一次","hp":32,"look":"焦黑尾羽像一排烧过的火柴，嘴里叼一张写满修改意见的炭纸。","field":"烧废的工单旁有两道脚印。选「按第一版烧」，它掀开七层炉灰，第一版还热着。","a":"再改一点，10 秒打 10。记本条内成功使用的轻击次数，计数封顶 2。","b":"定稿，10 秒打 14。恰好轻击一次时它点头盖章，改为自己失去 10 血。","counter":"轻击一次就停，其他技能照用。计数到二也能正常打赢。","pool":"苔团","words":["change","chicken","paper"],"tip":"最后一版、最终版、真的最终版。它用第一版点了火。","type":"隐藏异闻","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"E08","name":"铸钉犀","zone":"灰烬炉","role":"借盾反铸","hp":60,"look":"角尖扁成铁砧，护颈一圈短铆钉，出手前钉帽逐个翘起。","field":"泵房后方的旧渣坑有圆钉压痕。它在坑底锻角，避开阀轮和升降台。","a":"试锤 10 秒打 14。记下护盾实际吸收的伤害，每挡 5 点就使一枚铆钉松动，最多两枚。","b":"撞砧 12 秒打 17。读条内首次轻击引爆所有松钉，每枚使这次轻击额外打 6。结算后清空松钉。","counter":"试锤每实挡 5 点松一枚钉，最多两枚。撞砧时首次轻击每枚多打 6。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"苔团","words":["stone","surface","thick"],"tip":"泵房的钉子一颗没少。少的是整扇门。","type":"支路精英","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"L08","name":"熄火总管","zone":"灰烬炉","role":"先破后护","hp":86,"look":"巨大六足炉兽，背部两扇风门，胸前挂着一只巴掌大的冷却壶。","field":"泵房后有一口向里吸灰的炉膛。合上风门可看它煮水，插入摇柄才开始试压。","a":"一阶段加压起手得 16 甲，13 秒打 20。读条结束前主动破甲降为 8。接着排渣 9 秒打 10。","b":"半血后冷却 10 秒打 12，按实际挡伤每满 5 点开一扇风门，最多两扇。再过热 13 秒打 22，每开一扇减 7。","counter":"先破甲。下半冷却每实挡 5 点开一扇风门，最多两扇，每扇让过热减 7。普通盾和法盾合计挡伤，减伤不算格挡。","pool":"引路蛾","words":["open","door","degree"],"tip":"它把全厂最后一点余热拿来烧水，茶叶忘带了。","type":"群系领主","phase":"新增设计","levels":[1,1,1],"ally":null,"pilot":false},{"id":"moss","name":"苔团","zone":"全境","role":"压制回复","hp":32,"look":"草皮裹着一团会滚动的软泥，停下时顶出一朵小伞菌。","field":"顺着湿石上被擦净的半圆找它。碰到树根会抖掉一圈泥。","a":"滚动，9 秒打 10。","b":"晒太阳，7 秒回 6 血。满血改用滚动。","counter":"先打出一轮伤害。遇到回复条，算好能否在它回血前收掉。","pool":"苔团","words":["soft","green","grow"],"tip":"研究员给它翻了个面。三天后，两面都长好了。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"crab","name":"潮壳蟹","zone":"全境","role":"抢在增甲前","hp":32,"look":"侧身走，壳沿一排浮盐。收足时顶壳像扣紧的锅盖。","field":"浅水边一对平行脚印忽然横拐，方向正好与壳上的箭头相反。","a":"砸壳，8 秒打 18。","b":"缩壳，6 秒得 10 甲。","counter":"砸壳将落时举盾。若它缩壳，优先抢杀或等出甲后再截频。","pool":"潮壳蟹","words":["beach","salt","sea"],"tip":"横着走很省事，只有过闸时需要解释。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"moth","name":"引路蛾","zone":"全境","role":"提前花能","hp":32,"look":"宽翅合拢像一盏提灯，振翅时露出明亮眼斑。","field":"雾线内有一段发亮粉尘，翅膀每次张开都会把痕迹吹散。","a":"振翅，8 秒打 9。","b":"闪光，10 秒吸走 1 能。起手时玩家无能量则用振翅。","counter":"看见闪光就安排花能，结算前用光可避免损失。","pool":"引路蛾","words":["light","wing","guide"],"tip":"它也迷路了。只是它自带照明。","type":"共通怪","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"boss","name":"铁闸蟹","zone":"主线","role":"半血留盾","hp":72,"look":"闸板横在双钳之间，背甲有一道半高水位刻线。","field":"第 6 次驱雾守关。锚链松动时，先看它还有多少血。","a":"横扫，9 秒打 10。","b":"落锚，12 秒打 18。首次跌至半血或以下，下一次选招必定落锚。","counter":"跨过半血前留出举盾所需的 1 能。当前读条继续原样结算。","pool":"三池合并","words":["guard","gate","strong"],"tip":"闸门是它的。钥匙也是。","type":"主线首领","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"hawks","name":"双生风隼","zone":"主线","role":"同步压血","hp":50,"look":"两道相反方向的翼纹，各有独立血条。基础生命为每只 50。","field":"第 12 次驱雾守关。同一地图目标进入双隼战，第二只首招晚 5 秒。","a":"风刃，双隼在场时每只读 12 秒打 9。","b":"疾风连斩，只剩一只时从下次起手改为 10 秒打 12。","counter":"可先压低两只血量再接连收掉，或迅速减员以减少同时读条。","pool":"苔团＋引路蛾","words":["bird","pair","sky"],"tip":"调查表只有一格姓名。两只坚持分开签。","type":"主线首领","phase":"原有敌人","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B03","name":"熔炉守卫","zone":"主线","role":"破甲熄火","hp":160,"look":"腹部是可抽出的窑封，两侧各伸出一只长柄铁掌。","field":"第 18 次驱雾守关。先在炉边看到一块重新烧红的封板。","a":"封窑 8 秒得 16 甲。热浪 10 秒和 11.5 秒各打 18，首响前破甲则各打 14。","b":"炉锤 8 秒打 32，随后重新封窑。","counter":"首响前打空护甲，同时削弱两次热浪。给紧随其后的炉锤留一次防御。","pool":"潮壳蟹","words":["temperature","tool","work"],"tip":"它有权停炉。没学过怎么下班。","type":"主线首领","phase":"主线守关","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B04","name":"逆时钟匠","zone":"主线","role":"预排两招","hp":200,"look":"长短两只工具臂共用表盘，背后的小盘显示后续两招。","field":"第 24 次驱雾守关。路边两座报时器总比它快两拍。","a":"短针 8 秒打 22，长针 14 秒。首对长针打 24，此后长针打 40。","b":"以长短针为一组，提前显示后续两招。截频只延后读条，不重排。","counter":"走完首对后长针加重。长针相邻时，提前留出两次防御的充能。","pool":"引路蛾","words":["time","order","record"],"tip":"迟到时它会把表往前拨，方便下次再迟到。","type":"主线首领","phase":"主线守关","levels":[1,1,1],"ally":null,"pilot":false},{"id":"B05","name":"吞雾鲸","zone":"主线","role":"旧招回放","hp":250,"look":"背上竖起锚链、炉门和一排旧界碑，吸气时轮廓从雾里显现。","field":"第 30 次驱雾守关。入口留下前几次守关时见过的痕迹。","a":"换气 10 秒打 32，深潜 13 秒打 44。","b":"过半血后按顺序回放落锚 12 秒打 18、封窑 8 秒得 16 甲，不回满。","counter":"先为深潜留盾。回放封窑后破甲，随后恢复常规招式。","pool":"三池合并","words":["whale","fog","remember"],"tip":"哨站以为沿路立了三十块界碑。清点时少了一整排。","type":"主线首领","phase":"主线守关","levels":[1,1,1],"ally":null,"pilot":false}]};
 window.FogFauna.byId=Object.fromEntries(window.FogFauna.entries.map(e=>[e.id,e]));
+// 署名：Codex（OpenAI）｜2026-12-27｜同步引擎先注册的风鸢和驮钟鹿，战前与手记共用双盾说明。
+// 旧版单文件包先执行名册，再同步注册 FogBeasts。脚本结束时补齐两个内置条目。
+window.FogFauna.syncTips=function(beasts){
+  for(const id of ['M05','E02'])if(beasts?.[id])beasts[id].tip=this.byId[id].counter
+};
+if(window.FogBeasts)window.FogFauna.syncTips(window.FogBeasts);
+else Promise.resolve().then(()=>window.FogFauna.syncTips(window.FogBeasts));
 
+// 署名：Codex（OpenAI）｜2026-12-27｜对齐技能分支主攻加值、镜面与双盾判定。
+// 署名：Codex（OpenAI）｜2026-12-27｜只在主目标法术首段纳入本次印记加值后耗标，兼容未接入加值的调用方。
+// 署名：Codex（OpenAI）｜2026-12-26｜照面先扣法术首段再计算斩杀，实际出手时才消耗一次镜面。
+// 署名：Codex（OpenAI）｜2026-12-26｜法术只在选中目标直击时触发主攻标记，M09 与 M39 预览和结算共用判定，M10 与 M38 读取双盾余量。
+// 署名：Codex（OpenAI）｜2026-12-26｜直接伤害法术可击中怪物标记，保留专属轻击和过载判定。
 // 署名：Codex（OpenAI）｜2026-12-25｜八地 M09–M40 双招、连线、能量与反击结算。标记仅存目标下标，战斗可中途读档。
 // 署名：Codex（OpenAI）｜2026-12-25｜区分哨站手册与试炼技能，潮汐使用群体命中规则。
 (function(root){
@@ -1913,18 +2647,41 @@ function answer(r,b,ok,full){
     e.storedOnce=true;e.stashed=true
   }
 }
+function hasPrimary(plan,target){
+  return (plan?.counterType==='light'||plan?.counterType==='heavy')&&
+    (plan.target==null||plan.target===target)
+}
+function markBonus(b,e,target){
+  if(!e||e.hp<=0||e.turn%2!==1||!(b.foes[target]?.hp>0))return 0;
+  const m=e.intent;
+  if(e.kind==='M09'&&e===b.foes[target]&&!m.used)return 8;
+  if(e.kind==='M39'&&m.mark===target&&m.passes<2)return 4;
+  return 0
+}
+function spellBonus(b,target,plan){
+  return hasPrimary(plan,target)?markBonus(b,local(b),target):0
+}
+// 法术的 planCast 将本次额外伤害按「被命中者编号 + main」写入 procs。
+// 传炭后被命中者可能是同伴。仅有动作号、攻击标签或持续伤害时均不消耗。
+function paidMark(b,e,k,target,plan){
+  const bonus=markBonus(b,e,target);
+  if(!bonus)return false;
+  if(k===0||k===2)return true;
+  return plan?.mainHits?.[0]>0&&plan.procs?.some(x=>
+    x.source===b.foes[target].kind&&x.effect==='main'&&x.value===bonus)
+}
 function preview(r,b,p,used,kit){
   const e=local(b);
   if(!e)return;
   const m=e.intent,burst=kit.attack.name!=='潮汐';
-  if(e.kind==='M39'&&m.mark===b.target){p.light+=4;if(burst)p.overload+=4}
+  const bonus=markBonus(b,e,b.target);
+  if(bonus){p.light+=bonus;if(burst)p.overload+=bonus}
   if(b.foes[b.target]!==e||e.hp<=0)return;
   if(e.turn%2===0){
     if(e.kind==='M38')p.light+=m.savedShield||0;
     return
   }
   switch(e.kind){
-    case 'M09':if(!m.used){p.light+=8;if(burst)p.overload+=8}break;
     case 'M17':p.light+=4;break;
     case 'M21':case 'M33':
       if(m.lit&&!m.used&&burst)p.overload+=e.kind==='M21'?8:9;
@@ -1934,6 +2691,12 @@ function preview(r,b,p,used,kit){
   }
 }
 const mirror=e=>e.kind==='M34'&&e.turn%2&&!e.intent.used;
+function spellMirror(b,plan){
+  if(plan.mainHits[0]>0&&mirror(b.foes[plan.target])){
+    plan.mirrorAbsorb=Math.min(10,plan.mainHits[0]);
+    plan.mainHits[0]-=plan.mirrorAbsorb
+  }
+}
 function finishPreview(r,b,p){
   if(mirror(b.foes[b.target])){
     if((r.training||b.station?.kit)?.attack==='tide')p.tideOther=p.overload;
@@ -1953,10 +2716,10 @@ function afterStrike(b,e,hpBefore){
 function beforeCast(r,b,k,target,p,used){
   const e=local(b);
   if(!e)return;
-  const m=e.intent,attack=main(r,k),self=b.foes[target]===e;
+  const m=e.intent,attack=main(r,k)||(k>=5&&k<=7&&hasPrimary(p,target)),self=b.foes[target]===e;
   // 主目标镜面已在最终数值预览中扣除。此处只消耗一次碎镜机会。
-  if(self&&mirror(e)&&(k===0||k===2))m.used=true;
-  if(e.kind==='M39'&&attack&&m.mark===target){
+  if(self&&mirror(e)&&(k===0||k===2||p?.mirrorAbsorb))m.used=true;
+  if(e.kind==='M39'&&attack&&paidMark(b,e,k,target,p)){
     if(++m.passes===2)delete m.mark;
     else m.mark=partner(b,target)
   }
@@ -1975,7 +2738,7 @@ function beforeCast(r,b,k,target,p,used){
     }
   }
   switch(e.kind){
-    case 'M09':if(self&&attack)m.used=true;break;
+    case 'M09':if(attack&&paidMark(b,e,k,target,p))m.used=true;break;
     case 'M20':m.paid+=used;if(m.paid===2)setDamage(m,4);break;
     case 'M21':case 'M33':
       if(self&&k===0)m.lit=true;
@@ -2012,6 +2775,7 @@ function beforeMove(r,b,e){
 function afterMove(r,b,e,m,i,blocked){
   if(!moves[e.kind])return;
   const full=m.damage>0&&blocked===m.damage;
+  const remaining=full?Math.min(8,(b.shield||0)+(b.magic?.barrier||0)):0;
   if(e.turn%2===0){
     if(e.kind==='M12')e.stashed=false;
     if(e.kind==='M22'&&m.effect==='special')return '反照自损 '+lose(e,8);
@@ -2020,7 +2784,7 @@ function afterMove(r,b,e,m,i,blocked){
   }
   const recipient=b.foes[m.mark];
   switch(e.kind){
-    case 'M10':if(full&&b.shield)return '余盾反弹 '+lose(e,Math.min(8,b.shield));break;
+    case 'M10':if(remaining)return '余盾反弹 '+lose(e,remaining);break;
     case 'M11':return m.healed!=null?'回复 '+m.healed:'补枝落空';
     case 'M35':
       if(!recipient?.hp)return '修补取消';
@@ -2036,7 +2800,7 @@ function afterMove(r,b,e,m,i,blocked){
     case 'M22':m.reverse=full;if(full)return '回照反向';break;
     case 'M26':if(blocked)return '撞盾自损 '+lose(e,Math.min(8,blocked));break;
     case 'M30':m.signed=full;if(full)return '签收成功';break;
-    case 'M38':m.savedShield=full?Math.min(8,b.shield):0;if(m.savedShield)return '轻击 +'+m.savedShield;break;
+    case 'M38':m.savedShield=remaining;if(m.savedShield)return '轻击 +'+m.savedShield;break;
   }
 }
 function label(b,e,m){
@@ -2080,9 +2844,15 @@ function label(b,e,m){
     case 'M40':return hit+' · 已开 '+m.valves.length+'/3';
   }
 }
-root.FogLocalMoves={moves,choose,intent,check,answer,preview,finishPreview,beforeStrike,afterStrike,beforeCast,afterCast,beforeMove,afterMove,label};
+root.FogLocalMoves={moves,choose,intent,check,answer,preview,spellBonus,spellMirror,finishPreview,beforeStrike,afterStrike,beforeCast,afterCast,beforeMove,afterMove,label};
 })(typeof window==='undefined'?globalThis:window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜潮汐触发扫须和已读但不取轻重样本，错靶施法不计入怪物反制。
+// 署名：Codex（OpenAI）｜2026-12-27｜同步主线的直击费用回退、错靶过滤及合灯去重。
+// 署名：Codex（OpenAI）｜2026-12-27｜对齐技能分支轻重取样、旧样本迁移和合灯反馈。
+// 署名：Codex（OpenAI）｜2026-12-27｜限定即时主攻与费用回退，缺失样本安全降级，法盾折灯每条只触发一次。
+// 署名：Codex（OpenAI）｜2026-12-26｜轻重取样与动作号分离，兼容旧法术编号和纯持续攻击，合灯识别有效法盾。
+// 署名：Codex（OpenAI）｜2026-12-26｜怪物辨认法术攻击和重复出手，收单显示实际栏位。
 // 署名：Codex（OpenAI）｜2026-12-25｜新增六种游荡、六种精英、八种异闻与八位两阶段群系领主的招式及战斗提示。
 // 署名：Codex（OpenAI）｜2026-12-25｜区分哨站手册与试炼技能，潮汐使用群体命中规则。
 (function(root){
@@ -2125,6 +2895,40 @@ const armor=(b,e,n,peek=false)=>root.FogGear?.newArmor?.(b,e,n,peek)??n;
 const lord=e=>moves[e.kind]?.length===4;
 const damageSelf=(e,n)=>{e.hp=Math.max(0,e.hp-n)};
 
+// 保留 0/2 的旧样本格式。5–7 只用于收单等动作轨迹，不能直接用于轻重比较。
+function sampleCode(type){
+  return type==='light'?0:type==='heavy'?2:null
+}
+function sampleOf(b,raw){
+  if(raw===0||raw===2)return raw;
+  if(![5,6,7].includes(raw))return null;
+  const id=b.arts?.ids?.[raw-3];
+  if(!id)return null;
+  if(root.FogSpells?.legacyType)return sampleCode(root.FogSpells.legacyType(id));
+  const s=root.FogArts?.byId?.[id];
+  return s?.spell?directSample(s.fx,s.mana):null
+}
+function directSample(fx,cost){
+  if(!(fx?.hit>0||fx?.all>0)||!Number.isInteger(cost)||cost<1||cost>5)return null;
+  return cost<=2?0:2
+}
+function spellSample(b,k,plan,used){
+  if(![5,6,7].includes(k))return null;
+  // 统一协议的 none 也是有效分类，不能再从本战槽位误推成攻击。
+  if(plan?.counterType!=null)return sampleCode(plan.counterType);
+  const fx=plan?.effects??plan?.spell?.fx;
+  return fx?directSample(fx,plan.spent??plan.spell?.mana??used):sampleOf(b,k)
+}
+function normalizeSamples(b){
+  // 用迁移前的槽位取样，不能先把旧法术换成费用或出招方式不同的新卷。
+  for(const e of b?.foes||[]){
+    const t=e.bout;if(!t)continue;
+    const key=e.kind==='X03'?'last':e.kind==='E07'||e.kind==='L03'?'first':null;
+    if(!key||t[key]==null)continue;
+    const code=sampleOf(b,t[key]);
+    if(code==null)delete t[key];else t[key]=code
+  }
+}
 // 把本组记录留在敌人身上，存档可直接恢复。余响不另起招，上一组的甲由引擎自然到期。
 function choose(b,e){
   const list=moves[e.kind];if(!list)return null;
@@ -2147,10 +2951,10 @@ function choose(b,e){
     case '压浪':return hit(20-6*pairs(t));
     case '落剪':if(t.longBeak)return hit(21,13);break;
     case '撞桅':if(t.jammed)return hit(10,14);break;
-    case '翻刻':if(t.first==null)return hit(12);break;
+    case '翻刻':if(sampleOf(b,t.first)==null)return hit(12);break;
     case '回信':if(!t.attacked)return special;break;
     case '收网':if(t.flipped)return special;break;
-    case '撤回':if(t.last===0)return special;if(t.last===2)return [name,seconds,0,'armor'];break;
+    case '撤回':{const last=sampleOf(b,t.last);if(last===0)return special;if(last===2)return [name,seconds,0,'armor'];break}
     case '散场':case '退潮':if(t.miss)return special;break;
     case '摸鱼':if(!t.punched)return special;break;
     case '补单':if(t.checked)return hit(6);break;
@@ -2174,7 +2978,7 @@ function intent(b,e,m){
     case '退单':if(t.slips.length===2&&t.slips[0]===t.slips[1])e.armor+=armor(b,e,10);break;
     case '回信':if(!t.attacked)m.self=12;break;
     case '收网':if(t.flipped)m.self=6;else m.armorAward=12;break;
-    case '撤回':if(t.last===0)m.self=8;else if(t.last===2)m.armorAward=8;break;
+    case '撤回':{const last=sampleOf(b,t.last);if(last===0)m.self=8;else if(last===2)m.armorAward=8;break}
     case '摸鱼':if(!t.punched)m.self=8;else m.heal=8;break;
     case '申报空箱':m.armorAward=16;break;
     case '补单':if(t.checked)m.self=6;break;
@@ -2182,7 +2986,7 @@ function intent(b,e,m){
     case '定稿':if(t.lights===1)m.self=10;break;
     case '齐鸣':case '回涌':m.ring=1;m.repeatCount=2;m.gap=1.5;break;
     case '退礁':m.armorAward=12;break;
-    case '上釉':m.armorAward=t.first===0?4:12;break;
+    case '上釉':m.armorAward=sampleOf(b,t.first)===0?4:12;break;
     case '过河':if(t.reversed)m.self=10;break;
     case '归岸':if(t.reversed)m.self=14;break;
     case '宽光':wideBeam(b,m);break;
@@ -2211,31 +3015,45 @@ function preview(r,b,values){
   const e=b?.foes[b.target];
   if(e?.kind==='E08'&&e.intent.name==='撞砧')values.light+=6*e.bout.rivets
 }
+function foldLamp(m){
+  if(m.folded)return;
+  m.folded=true;m.damage=scaled(m,9)
+}
+function barrierGained(b,added){
+  if(!(added>0))return;
+  for(const e of b.foes)if(e.kind==='R06'&&e.hp>0&&e.intent.name==='合灯')foldLamp(e.intent)
+}
 // 只记录一次成功施放。返还充能不冲销实耗，副击、反伤和失血也不视为主动攻击。
 function afterCast(r,b,k,target,values,used){
   const e=b.foes[target];if(!e||!moves[e.kind]||e.hp<=0)return;
+  if(k>=5&&values?.target!=null&&values.target!==target)return;
   const m=e.intent,t=e.bout;
-  const light=k===0,burst=k===2&&(r.training||b.station?.kit)?.attack!=='tide',attack=light||burst;
+  const light=k===0,burst=k===2&&(r.training||b.station?.kit)?.attack!=='tide';
+  const primary=light?0:burst?2:spellSample(b,k,values,used);
+  // 旧招潮汐、纯灼烧和召唤均可惊动怪物，只有即时主攻参与轻重取样。
+  const attack=k===2||primary!=null||values?.offensive||values?.tags?.includes('attack');
   switch(m.name){
     case '滚印':if(light)t.cracked=true;break;
-    case '合灯':if(k===1){m.folded=true;m.damage=scaled(m,9)}break;
+    case '合灯':if(k===1||values?.barrierAdded>0)foldLamp(m);break;
     case '滑草':case '抢风':if(k===4)t.jammed=true;break;
     case '扫须':case '已读':if(attack)t.attacked=true;break;
     case '拖潮':case '逆风':t.spent=(t.spent||0)+used;break;
     case '掀帘':if(burst)t.longBeak=true;break;
     case '收单':if(t.slips.length<2)t.slips.push(k);break;
     case '取样':case '塑形':case '反烧':
-      if(attack&&t.first==null){
-        t.first=k;
-        if(m.name==='反烧'&&burst)m.damage=scaled(m,8)
+      if(primary!=null&&sampleOf(b,t.first)==null){
+        t.first=primary;
+        if(m.name==='反烧'&&primary===2)m.damage=scaled(m,8)
       }
       break;
-    case '翻刻':
-      if(attack&&t.first!=null&&k!==t.first){m.reversed=true;m.damage=scaled(m,8)}
-      break;
+    case '翻刻':{
+      const first=sampleOf(b,t.first);
+      if(primary!=null&&first!=null&&primary!==first){m.reversed=true;m.damage=scaled(m,8)}
+      break
+    }
     case '撞砧':if(light)t.rivets=0;break;
     case '打捞':if(light)t.flipped=true;break;
-    case '留痕':if(attack)t.last=k;break;
+    case '留痕':if(primary!=null)t.last=primary;break;
     case '打卡':t.punched=true;break;
     case '申报空箱':if(light){t.checked=true;m.armorAward=0;m.effect='special'}break;
     case '全开':if(k===4||burst){t.dim=true;m.damage=scaled(m,6)}break;
@@ -2281,33 +3099,37 @@ function afterMove(r,b,e,m,i,blocked){
   return m.effect==='special'?'落空':''
 }
 
-const icons=['轻','盾','攻','救','截'];
-const sample=k=>k===0?'轻击':k===2?'过载':'未记';
+const icons=['轻','盾','攻','救','截','法3','法4','法5'];
+const sample=k=>k===0?'已记轻型':k===2?'已记重型':'未取样';
 function hint(b,e,m){
   const t=e.bout;
   switch(m.name){
     case '甩露':return '挡住掉珠';
     case '滚印':return t.cracked?'已裂':'轻击破印';
-    case '合灯':return m.folded?'已折灯':'盾可折灯';
+    case '合灯':return m.folded?'已折灯':'举盾或新增法盾';
     case '滑草':case '抢风':return t.jammed?'已截断':'截频牵制';
     case '扫须':return t.attacked?'须未收':'将收须';
     case '拖潮':return '剩 '+(2-pairs(t))+' 碇';
     case '掀帘':return t.longBeak?'长喙':'短喙';
     case '收单':return [0,1].map(j=>icons[t.slips[j]]??'□').join(' ');
-    case '取样':case '塑形':return sample(t.first);
-    case '翻刻':return t.first==null?'':m.reversed?'已破解':sample(2-t.first)+'破解';
+    case '取样':case '塑形':return sample(sampleOf(b,t.first));
+    case '翻刻':{
+      const first=sampleOf(b,t.first);
+      if(first==null)return '未取样';
+      return m.reversed?'已破解':sample(first)+(first===0?' · 用重型破解':' · 用轻型破解')
+    }
     case '试锤':return '挡 5 松钉';
     case '撞砧':return t.rivets?'轻击 +'+t.rivets*6:'';
     case '已读':return t.attacked?'回信给你':'将翻面';
     case '打捞':return t.flipped?'网已翻':'轻击翻网';
-    case '留痕':return sample(t.last);
+    case '留痕':return sample(sampleOf(b,t.last));
     case '亮灯':return '全挡留影';
     case '打卡':return t.punched?'已打卡':'未打卡';
     case '全开':return t.dim?'已熄灭':'截频熄镜';
     case '再改一点':return '轻击 '+(t.lights||0);
     case '双槌':return 2-(t.lights||0)+' 槌';
     case '涨潮':return '挡 10 退潮';
-    case '反烧':return t.first==null?'先过载':sample(t.first);
+    case '反烧':return sampleOf(b,t.first)==null?'未取样 · 先用重型':sample(sampleOf(b,t.first));
     case '引渡':case '双向渡':return t.reversed?'灯朝敌':'灯朝你';
     case '低飞':return '全挡缓浪';
     case '逆风':return '顺风 +'+pairs(t)*3+'s';
@@ -2335,10 +3157,12 @@ function label(b,e,m){
   return text
 }
 
-root.FogSpecialMoves={moves,choose,intent,label,preview,afterCast,breakArmor,afterMove,check}
+root.FogSpecialMoves={moves,choose,intent,label,preview,afterCast,barrierGained,normalizeSamples,breakArmor,afterMove,check}
 })(typeof window!=='undefined'?window:globalThis);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜保留冻结版规则，首盾与法盾共享雾压次数。
 // 署名：Codex（OpenAI）｜2026-12-25｜十级雾压挑战、首胜收藏、局内风险与资源收益。旧存档未启用的局保留旧规则。
+// 署名：Codex（OpenAI）｜2026-12-27｜按雾压档位记录吞雾鲸终幕首胜，独立结算荣誉晶砂并在战报提示。
 (function(root){
 'use strict';
 // 每次首胜开放一件非起手遗物和一件地方改装。资格在出发时冻结，和本局抽出的十二件名单分离。
@@ -2349,9 +3173,9 @@ const steps=[
  ['覆甲','非主线首领战的首位敌人开场 +4 甲','r076','DX09'],
  ['误读','每战首次答错，当前目标 +4 甲','r090','FC09'],
  ['封闸','主线首领各带 6 甲开战','r101','JG10'],
- ['杂波','截频对主目标少延后 0.5 秒','r107','JH11'],
+ ['杂波','主目标的截频与法术延后少 0.5 秒','r107','JH11'],
  ['急流','每名敌人每第三招提前 1.5 秒','r113','HJ11'],
- ['薄冰','每战第一面盾少持续 0.5 秒','r119','JG09'],
+ ['薄冰','每战首面盾（含法盾）少持续 0.5 秒','r119','JG09'],
  ['回铸','每名敌人首次降到半血时 +6 甲','r120','HJ09']
 ];
 const requirements=new Map(steps.flatMap((s,i)=>s.slice(2).map(id=>[id,i+1])));
@@ -2383,15 +3207,37 @@ function settle(profile,r){
  if(!r?.done)return '';
  return checkpoint(profile,r)
 }
+// 每档的首胜账目同时作为荣誉记录，不占用本局结算的种子键。
+const whaleBonus=60,whaleKey=n=>'ascent:whale:'+n;
+function whaleHonors(profile){
+ return steps.map((_,i)=>i+1).filter(n=>Object.hasOwn(profile.ledger||{},whaleKey(n)))
+}
+function whaleVictory(profile,r){
+ const {ascent:a,battle:b,level:n,sea}=r;
+ if(!r.done||!sea||a.whaleNotice||b.step!==30||r.pos!==30||r.tiles?.length!==31||!r.tiles.every(t=>t.cleared))return;
+ const ledger=profile.ledger??={};
+ if(Object.hasOwn(ledger,whaleKey(n)))return;
+ // 旧版双隼胜局可带着已领的晶砂续航，其余已结算的局不追发。
+ if(Object.hasOwn(ledger,r.seed)&&!(sea.credited>0&&sea.credited===ledger[r.seed]))return;
+ ledger[whaleKey(n)]=whaleBonus;
+ const count=whaleHonors(profile).length;
+ a.whaleNotice='终幕荣誉 · 难度 '+n+' 首次击败吞雾鲸，额外获得 '+whaleBonus+' 晶砂。'+
+   (count===steps.length?'十档终幕全通！':'已通关 '+count+' / '+steps.length+' 档。');
+ b.stationNote=[b.stationNote,a.whaleNotice].filter(Boolean).join('　·　')
+}
 function checkpoint(profile,r){
  if(!r?.done&&!r?.sea)return '';
  const a=r?.ascent,b=r?.battle,n=r?.level;
- if(!a||!valid(n)||n!==a.level||a.trial||r.training||a.notice||r.hp<=0||!b||b.over!=='win'||
-    b.enemy!=='hawks'||!b.main||b.step!==12||r.pos!==12||r.tiles.length!==13||!r.tiles.every(t=>t.cleared)||
+ if(!a||!valid(n)||n!==a.level||a.trial||r.training||r.induction||!(r.hp>0)||!b?.main||b.over!=='win')return '';
+ // 返回值只报告雾压解锁，终幕荣誉另见战报。
+ if(b.enemy==='whale'){whaleVictory(profile,r);return ''}
+ if(a.notice||b.enemy!=='hawks'||b.step!==12||r.pos!==12||r.tiles?.length!==13||!r.tiles.every(t=>t.cleared)||
     Object.hasOwn(profile.ledger||{},r.seed)||init(profile).cleared!==n-1)return '';
  profile.ascent.cleared=n;
  const next=n===steps.length?'十档全通':'已开启难度 '+(n+1);
  a.notice='难度 '+n+' 首胜 · '+next+'。新冒险可获得 '+details(n).unlock+'。';
+ if(r.sea&&!r.done&&!Object.hasOwn(profile.ledger||{},whaleKey(n)))
+  a.notice+='继续深入至第 30 格，本档首胜吞雾鲸可再得 '+whaleBonus+' 晶砂。';
  return a.notice
 }
 function addArmor(b,e,amount){
@@ -2421,12 +3267,14 @@ function advance(b,i,turn){
 }
 function preview(r,p){
  if(r.ascent?.level>=7)p.jam=Math.max(.5,p.jam-.5);
- if(r.ascent?.level>=9&&!r.battle?.raised)p.seconds=Math.max(.5,Math.round((p.seconds-.5)*1000)/1000)
+ if(r.ascent?.level>=9&&!r.battle?.raised&&!r.battle?.magic?.raised)p.seconds=Math.max(.5,Math.round((p.seconds-.5)*1000)/1000)
 }
-root.FogAscent={init,max,start,settle,checkpoint,details,allowed,need,gold,opening,miss,check,advance,preview};
+root.FogAscent={init,max,start,settle,checkpoint,whaleHonors,whaleBonus,details,allowed,need,gold,opening,miss,check,advance,preview};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜错词延迟避开不可延后的余响，保留双目标契约。
 // 署名：Codex（OpenAI）｜2026-12-25｜哨站战技、替换盾和急救、四张工匠图纸及修补摊。战中状态随当前遭遇保存。
+// 署名：Codex（OpenAI）｜2026-12-27｜在攻击落下前为两面夹击保留各敌人的生命、护甲和丝幕，供本次出手结算。
 (function(root){
 'use strict';
 const lights={drain:'汲取',split:'双切',last:'背水'};
@@ -2517,6 +3365,12 @@ function finish(r,p,kit){
  if(kit.shield===guards.double)p.shield=Math.min(13+(r.battle?.station?.repaired&&!r.battle?.raised?4:0),p.shield)
 }
 function beforeCast(r,b,k,p){
+ if(b.contract&&b.foes.length>1&&(k===0||k===2)){
+   // 轻击牵丝者会先解除它给同伴的丝幕，解除本身不算同伴受击。
+   p.contractBefore=b.foes.map(({hp,armor,silk,silkSource})=>({
+     hp,armor,silk:k===0&&silkSource===b.target?0:silk
+   }))
+ }
  if(k===0&&p.last){
    r.hp=Math.round((r.hp-2)*1000)/1000;
    b.station.last=(b.station.last||0)+1
@@ -2529,6 +3383,15 @@ function light(r,b,p,hurt){
 }
 function cast(b,k,p){
  const fx=b.station;
+ if(p.contractBefore){
+   // 此时主副击与遗物溅射都已落下，敌人的连带自损和战后清理尚未发生。
+   b.contract.sideHits=[];
+   b.foes.forEach((f,i)=>{
+     const prev=p.contractBefore[i];
+     if(i===b.target||prev.hp<=0)return;
+     if(f.hp<prev.hp||f.armor<prev.armor||(f.silk||0)<prev.silk)b.contract.sideHits.push(i)
+   })
+ }
  if(k===1&&p.double)fx.layers=2;
  if(k===3&&fx.kit.heal==='mini'){
    fx.bottles=(fx.bottles||0)+1;b.healed=fx.bottles>=2
@@ -2543,7 +3406,7 @@ function answer(r,b,q){
      restore(r,Number(fx.craft.D04));fx.bookmark=true
    }else fx.direction=q.mode
  }
- if(!fx.eye&&fx.errors?.includes(q.id)){
+ if(!fx.eye&&fx.errors?.includes(q.id)&&b.foes[b.target].intent.ring!==2){
    const target=b.foes[b.target];
    target.left+=1.5;target.intent.duration+=1.5;
    fx.eye=true;
@@ -2564,6 +3427,17 @@ function blocked(b,shieldBefore,n,guardLeft){
 root.FogStationBattle={begin,loadout,finishLoadout,preview,split,finish,beforeCast,light,cast,answer,blocked};
 })(window);
 
+// 署名：Codex（OpenAI）｜2026-12-27｜预览剔除已被替换或不可用的招式，统一余响、举盾和治疗判定。
+// 署名：Codex（OpenAI）｜2026-12-27｜合入技能战斗引擎，保留冻结版战斗和难度入口。
+// 署名：Codex（OpenAI）｜2026-12-27｜施放凭据绑定战斗、序号、栏位与目标，提交只计算一次，潮汐无样本且零伤不触发全挡。
+// 署名：Codex（OpenAI）｜2026-12-26｜报时器和黄铜尺避开余响，反馈记录实际入防伤害预算。
+// 署名：Codex（OpenAI）｜2026-12-26｜只接受当前战斗签发的施放方案，拦截跨战和已失效的请求。
+// 署名：Codex（OpenAI）｜2026-12-26｜统一施放接口，按实际栏位预览，重新核算并拒绝重复提交，兼容旧招法盾。
+// 署名：Codex（OpenAI）｜2026-12-26｜普通盾与法盾分别记账，怪物读合计，普通盾专属奖励只读普通盾。
+// 署名：Codex（OpenAI）｜2026-12-26｜伤害管道按实扣分别回传丝幕与护甲吸收。
+// 署名：Codex（OpenAI）｜2026-12-26｜战外、已结算战斗提前返回，先结算法盾再消耗穿盾减伤。
+// 署名：Codex（OpenAI）｜2026-12-26｜让怪物记录法术耗能、出手方式与施放栏位。
+// 署名：Codex（OpenAI）｜2026-12-26｜固定费法术独立结算，允许过载连用，定时效果与敌人行动共用时钟。
 // 署名：Codex（OpenAI）｜2026-12-25｜v0.14.0 轻击与防御起步，战斗预览和施放共用锁栏判定，胜利接入技能书战利品。
 // 署名：Codex（OpenAI）｜2026-12-25｜开战锁定五个技能栏，一套钩子结算地方招式与商队书架；工坊改造参与同一预览。
 /* Codex（OpenAI）｜2026-12-24｜v0.8 战斗、题库、地图、路线印和结算逻辑。浏览器与 Node 共用。 */
@@ -3328,8 +4202,8 @@ function createGame(cfg,words,legacyWords=[]){
      b.ok++;r.stats.ok++;b.charge=Math.min(base.baseChargeCap,b.charge+1);
      b.wrong=b.wrong.filter(x=>x!==q.id);
      if(++b.streak>=2&&b.stats.pen&&(!b.counts||b.counts.pen<2))b.boost=true;
-     if(q.mode==='C'&&b.stats.timer&&!b.timerUsed){b.timerUsed=true;delay+=b.stats.timer}
-     if(b.ok===4&&b.stats.ruler&&!b.rulerUsed){b.rulerUsed=true;delay+=b.stats.ruler}
+     if(q.mode==='C'&&b.stats.timer&&!b.timerUsed&&b.foes[b.target].intent.ring!==2){b.timerUsed=true;delay+=b.stats.timer}
+     if(b.ok>=4&&b.stats.ruler&&!b.rulerUsed&&b.foes[b.target].intent.ring!==2){b.rulerUsed=true;delay+=b.stats.ruler}
      if(delay){
        const foe=b.foes[b.target],m=foe.intent;
        delay=Math.min(3-(m.relicDelay||0),delay);
@@ -3394,15 +4268,18 @@ function createGame(cfg,words,legacyWords=[]){
     }
     return kit
   }
-  function strike(b,foe,amount,bypass=false,activeArmor=0){
+  function strike(b,foe,amount,bypass=false,activeArmor=0,feedback=null){
     const rules=ruleById[foe.kind],hpBefore=foe.hp,armorBefore=foe.armor;
     amount=rules?.beforeStrike?.(b,foe,amount,bypass)??amount;
+    if(feedback)feedback.delivered=(feedback.delivered||0)+amount;
     if(foe.silk){
       const caught=Math.min(foe.silk,amount);
+      if(feedback)feedback.silk+=caught;
       foe.silk-=caught;amount-=caught;
       if(!foe.silk)delete foe.silkSource
     }
     const absorbed=bypass?0:Math.min(amount,foe.armor);foe.armor-=absorbed;
+    if(feedback)feedback.armor+=absorbed;
     breakKiln(foe);
     if(activeArmor>0&&!foe.armor)rules?.breakArmor?.(b,foe);
     foe.hp=Math.max(0,foe.hp-amount+absorbed);
@@ -3475,6 +4352,15 @@ function createGame(cfg,words,legacyWords=[]){
      if(kit.locked[3])preview.heal=0;
      if(kit.locked[4])preview.jam=0
    }
+   // 法术独占实际栏位，不能同时预告被替换的过载、急救或截频。
+   if(kit.spells?.[2])preview.overload=preview.sideOverload=preview.stripOverload=0;
+   if(kit.spells?.[3])preview.heal=0;
+   if(kit.spells?.[4])preview.jam=0;
+   preview.spellPlans={};
+   if(b&&!b.over)for(const [key,spell] of Object.entries(kit.spells||{})){
+     if(kit.blocked[key]||kit.locked[key])continue;
+     preview.spellPlans[key]=bindPlan(b,root.FogSpells.planCast(r,+key,spell,battleRules(b)))
+   }
    return preview
  }
  // 轻击先消耗之前准备好的标记，再将本招实际花费记入下一轮蓄热。
@@ -3483,14 +4369,71 @@ function createGame(cfg,words,legacyWords=[]){
    b.heat+=used;
    if(b.heat>=4){b.heat=0;b.coreReady=true}
  }
- // Codex（OpenAI）｜2026-12-24｜过载消耗当前全部充能，仅成功使用其他技能后解锁。
- function skill(r,k){
-   const b=r.battle,kit=loadout(r),{shield,attack,costs}=kit,price=costs[k];
-   if(!Number.isInteger(k)||kit.locked[k]||kit.blocked[k])return null;
-   if(!b||b.over||price===undefined||b.charge<price||(k===1&&b.guard>0)||(k===3&&(b.healed||r.hp===r.maxHp)))return null;
-   if(k===2&&b.lastSkill===2)return null;
+ // Codex（OpenAI）｜2026-12-24｜过载消耗当前全部充能。后续版本已允许连续施放。
+ // 对外槽位 1–5，内部 k 从零起。引用当前战斗的序号，不执行来自界面的缓存效果。
+ const plannedFor=new WeakMap(),casting=new WeakSet();
+ function bindPlan(b,p){
+   const {castId,slot,skillId,actionId,target}=p;
+   plannedFor.set(p,{b,castId,slot,skillId,actionId,target});
+   return p
+ }
+ function planCast(r,slot,target=r?.battle?.target){
+   const b=r?.battle,k=slot-1;
+   if(!b||b.over||!Number.isInteger(slot)||slot<1||slot>5||!Number.isInteger(target)||!(b.foes[target]?.hp>0))return null;
+   const view=b.target===target?r:{...r,battle:{...b,target}};
+   const kit=loadout(view);
+   if(kit.locked[k]||kit.blocked[k])return null;
+   const spell=kit.spells?.[k];
+   if(spell)return bindPlan(b,root.FogSpells.planCast(view,k,spell,battleRules(b)));
+   if((k===1&&b.guard>0)||(k===3&&(b.healed||r.hp===r.maxHp))||
+      (k===4&&(b.foes[target].intent.ring===2||b.foes[target].jamTurn===b.foes[target].turn)))return null;
+   const p=skillPreview(view);
+   if(k===3&&p.healWait)return null;
+   const spent=k===2&&kit.attack===attacks.overload?(kit.overloadUse??b.charge):kit.costs[k];
+   return bindPlan(b,{castId:(b.castSerial||0)+1,slot,actionId:k,skillId:b.arts?.ids[k]||kit.names[k],target,spent,
+     counterType:k===0?'light':k===2&&kit.attack!==attacks.tide?'heavy':'none',tags:[['attack','shield','attack','heal','delay'][k]],
+     effects:p,procs:p.procs?.[k]||[]})
+ }
+ function commitCast(r,request){
+   const b=r?.battle,ticket=plannedFor.get(request);
+   if(!b||b.over||ticket?.b!==b||ticket.castId!==(b.castSerial||0)+1)return null;
+   for(const key of ['castId','slot','skillId','actionId','target'])if(ticket[key]!==request[key])return null;
+   const move=executeCast(r,ticket.slot-1,ticket);
+   if(move)plannedFor.delete(request);
+   return move
+ }
+ function skill(r,k){return executeCast(r,k)}
+ // 仅保留原始选择。扣费前重读当前状态，拒绝重入，未成功时还原光标。
+ function executeCast(r,k,ticket){
+   const b=r?.battle;
+   if(!b||b.over||casting.has(b)||!Number.isInteger(k)||k<0||k>4)return null;
+   const target=ticket?.target??b.target;
+   if(!Number.isInteger(target)||!(b.foes[target]?.hp>0))return null;
+   const old=b.target;
+   let move;
+   casting.add(b);
+   try{
+     b.target=target;
+     move=applySkill(r,b,k,ticket);
+     return move
+   }finally{
+     if(!move)b.target=old;
+     casting.delete(b)
+   }
+ }
+ function applySkill(r,b,k,ticket){
+   const kit=loadout(r),{shield,attack,costs}=kit,price=costs[k];
+   if(kit.locked[k]||kit.blocked[k]||price===undefined||b.charge<price)return null;
+   if(ticket&&(ticket.skillId!==(b.arts?.ids[k]||kit.names[k])||ticket.actionId!==(kit.spells?.[k]?k+3:k)))return null;
+   if(kit.spells?.[k]){
+     const rules=battleRules(b),spell=kit.spells[k];
+     const move=root.FogSpells.cast(r,k,spell,strike,rules,undefined,emit);
+     if(move){spendHeat(b,price);end(r)}
+     return move
+   }
+   if((k===1&&b.guard>0)||(k===3&&(b.healed||r.hp===r.maxHp)))return null;
    const target=b.target,foe=b.foes[target];
-   if(k===4&&(!foe||foe.hp<=0||foe.jamTurn===foe.turn))return null;
+   if(k===4&&(foe.intent.ring===2||foe.jamTurn===foe.turn))return null;
    const used=k===2&&attack===attacks.overload?(kit.overloadUse??b.charge):price;
    const preview=skillPreview(r),last=b.lastSkill,rules=battleRules(b),startArmor=foe.armor;
    if(k===3&&preview.healWait)return null;
@@ -3552,11 +4495,15 @@ function createGame(cfg,words,legacyWords=[]){
    root.FogGear?.afterCast?.(r,k,preview,castState,used,amount,strike);
    emit('cast',r,b,k,target,preview,used,stripped,strike);
    rules?.afterCast?.(r,b,k,target,preview,used);
+   const oldBarrier=b.magic?.barrier||0;
    const artNote=root.FogArts?.cast(r,b,k,target,preview,used,amount);
+   const gained=(b.magic?.barrier||0)-oldBarrier;
+   if(gained>0)rules?.barrierGained?.(b,gained);
+   b.castSerial=(b.castSerial||0)+1;
    if(b.charge>paidCharge)emit('changeCharge',r,b,paidCharge);
    spendHeat(b,used);
    const jamDamage=k===4?(preview.jamDamage||0)+(preview.jamExtra||0):0;
-   end(r);return {k,amount,target,mutationArmor,stripped,sideTarget,sideAmount,jamDamage,...(artNote?{artNote}:{})};
+   end(r);return {k,castId:b.castSerial,slot:k+1,actionId:k,spent:used,amount,target,mutationArmor,stripped,sideTarget,sideAmount,jamDamage,...(artNote?{artNote}:{})};
  }
  function tick(r,dt){
    const b=r.battle,events=[];
@@ -3564,16 +4511,17 @@ function createGame(cfg,words,legacyWords=[]){
    const rules=battleRules(b);
    while(dt>1e-8&&!b.over){
      const alive=b.foes.filter(e=>e.hp>0);
-     const delta=Math.min(dt,...alive.map(e=>e.left),b.guard>0?b.guard:Infinity);
+     const delta=Math.min(dt,...alive.map(e=>e.left),b.guard>0?b.guard:Infinity,root.FogSpells?.next(b)??Infinity);
      dt-=delta;b.elapsed+=delta;
      if(b.arts?.reflect&&b.guard<=delta+1e-8)delete b.arts.reflect;
      if(b.guard>0&&(b.guard-=delta)<=1e-8){root.FogGear?.expire?.(b);root.FogRelics?.expire(r,b);b.shield=0;b.guard=0}
      for(const e of alive)e.left-=delta;
+     if(root.FogSpells?.advance(r,b,delta,strike,events)){end(r);if(b.over)break}
      for(const [i,e] of b.foes.entries()){
        if(e.hp<=0||e.left>1e-8||b.over)continue;
        rules?.beforeMove?.(r,b,e,e.intent,i);
        e.armor=0;
-       const m=e.intent;let blocked=0,loss=0,refunded=0,prevented=0;
+       const m=e.intent;let guardAbsorb=0,barrierAbsorb=0,blocked=0,loss=0,refunded=0,prevented=0;
        const eventState=root.FogGear?.beforeMove?.(b,e);
        const guardLeft=b.guard,priorCharge=b.charge,shieldBefore=b.shield;
        if(m.effect==='heal'){
@@ -3588,18 +4536,20 @@ function createGame(cfg,words,legacyWords=[]){
        else if(m.effect==='siphon')b.charge=Math.max(0,b.charge-1);
        else if(m.effect!=='special'){
          if(m.sail)b.deep.sailSpent=true;
-         blocked=Math.min(m.damage,b.shield);b.shield-=blocked;if(!b.shield)b.guard=0;
+         guardAbsorb=Math.min(m.damage,b.shield);b.shield-=guardAbsorb;if(!b.shield)b.guard=0;
+         barrierAbsorb=root.FogSpells?.protect(b,m.damage-guardAbsorb)||0;
+         blocked=guardAbsorb+barrierAbsorb;
          const uncovered=m.damage-blocked;
          // 大衣减伤不能冒充全挡，先检查这一击是否由护盾独自抵消。
-         if(b.mirrorShield&&blocked>0&&!uncovered){b.mirrorReady=true;b.mirrorShield=false}
+         if(b.mirrorShield&&guardAbsorb>0&&guardAbsorb===m.damage){b.mirrorReady=true;b.mirrorShield=false}
          if(b.gear?.armor==='plate'&&r.hp<=r.maxHp/2)prevented=Math.min(4,uncovered);
          if(m.lamp)prevented+=deep.protect(b,m,uncovered-prevented);
-         prevented+=root.FogGear?.protect?.(b,e,m,uncovered-prevented,blocked)||0;
-         prevented+=root.FogRelics?.protect(b,i,blocked,uncovered-prevented)||0;
+         prevented+=root.FogGear?.protect?.(b,e,m,uncovered-prevented,guardAbsorb)||0;
+         prevented+=root.FogRelics?.protect(b,i,guardAbsorb,uncovered-prevented)||0;
          if(!r.training){
-           prevented+=attacksFx?.protect?.(r,b,i,blocked,uncovered-prevented)||0;
-           prevented+=tactics?.protect?.(r,b,i,blocked,uncovered-prevented)||0;
-           prevented+=attacksFx?.protectTrim?.(r,b,i,blocked,uncovered-prevented)||0
+           prevented+=attacksFx?.protect?.(r,b,i,guardAbsorb,uncovered-prevented)||0;
+           prevented+=tactics?.protect?.(r,b,i,guardAbsorb,uncovered-prevented)||0;
+           prevented+=attacksFx?.protectTrim?.(r,b,i,guardAbsorb,uncovered-prevented)||0
          }
          if(m.damage>0)prevented+=root.FogArts?.protect(b,uncovered-prevented)||0;
          prevented+=root.FogGear?.survive?.(r,uncovered-prevented)||0;
@@ -3607,41 +4557,41 @@ function createGame(cfg,words,legacyWords=[]){
          loss=uncovered-prevented;r.hp=Math.max(0,r.hp-loss);
          if(!r.training)tactics?.injury?.(r,b,beforeHP);
          root.FogRelics?.injury(r,b,beforeHP);
-          if(b.refundReady&&blocked>0&&!uncovered){
+          if(b.refundReady&&guardAbsorb>0&&guardAbsorb===m.damage){
             b.refundReady=false;
             if(b.charge<base.baseChargeCap){b.charge++;refunded=1}
           }
        }
        let note=rules?.afterMove?.(r,b,e,m,i,blocked,loss,strike)||'';
-       const artEvent=root.FogArts?.afterMove(r,b,i,m,blocked,loss,strike);if(artEvent)note=[note,artEvent].filter(Boolean).join(' · ');
-       const gearNote=root.FogGear?.afterMove?.(r,e,m,eventState,blocked,strike);
+       const artEvent=root.FogArts?.afterMove(r,b,i,m,guardAbsorb,loss,strike);if(artEvent)note=[note,artEvent].filter(Boolean).join(' · ');
+       const gearNote=root.FogGear?.afterMove?.(r,e,m,eventState,guardAbsorb,strike);
        if(m.web!=null)releaseSilk(b,e);
        if(m.effect==='armor'&&!note)note='护甲 +'+e.armor;
-       if(m.name==='掠过'&&blocked===m.damage){e.foiled=true;note='俯冲延后 3 秒'}
+       if(m.name==='掠过'&&m.damage>0&&blocked===m.damage){e.foiled=true;note='俯冲延后 3 秒'}
        if(m.name==='验资'&&b.charge>=3&&r.hp>0){
          e.hp=Math.max(0,e.hp-12);note='守财蜥自损 12'
        }
        if(b.charge>priorCharge)emit('changeCharge',r,b,priorCharge);
        const more=m.ring!=null&&m.ring<(m.repeatCount??2);
-       emit('afterMove',r,b,i,m,blocked,loss,strike,more&&e.hp>0&&r.hp>0,guardLeft);
+       emit('afterMove',r,b,i,m,guardAbsorb,loss,strike,more&&e.hp>0&&r.hp>0,guardLeft);
        const repeat=more&&e.hp>0&&r.hp>0;
        if(repeat){
-         const gap=m.gap??1.5,full=blocked===m.damage;
+         const gap=m.gap??1.5,full=m.damage>0&&blocked===m.damage;
          e.intent={...m,ring:m.ring+1,duration:gap,firstBlocked:m.firstBlocked??full,allBlocked:(m.allBlocked??true)&&full};
          e.left=gap;e.jamTurn=e.turn;note=gap+' 秒后余响'
-       }else if(m.ring===2&&e.kind==='E02'&&m.firstBlocked&&blocked===m.damage){
+       }else if(m.ring===2&&e.kind==='E02'&&m.firstBlocked&&m.damage>0&&blocked===m.damage){
          e.foiled=true;note='角撞减弱'
        }
-       if(b.station&&blocked>0)books?.blocked(b,shieldBefore,blocked,guardLeft);
+       if(b.station&&guardAbsorb>0)books?.blocked(b,shieldBefore,guardAbsorb,guardLeft);
        if(gearNote)note=note?note+' · '+gearNote:gearNote;
-       events.push({i,move:m,blocked,loss,refunded,prevented,note});end(r);
+       events.push({i,move:m,guardAbsorb,barrierAbsorb,blocked,loss,refunded,prevented,note});end(r);
        if(!b.over&&e.hp>0&&!repeat){intention(b,i);root.FogArts?.intention(b,i)}
      }
    }
    return events
  }
  function crystals(r){const k=r.stats.kills+(r.stats.explored||0);return Math.floor((8*k+20*Math.floor(k/6)+8*(r.stats.polluted||0)+6*(r.stats.elites||0))*cfg.levels[r.level-1].reward)}
-  return {cfg,rows,enemies,beasts,intentLabel,mutations,gifts,giftDesc,giftType,sealDesc,norm,stamp,glow,start,limit,frontier,atEdge,choices,expand,work,needsAnswer,mechanismQuestion,mechanismLoss,answerMechanism,cancelMechanism,supply,buffs,updateBadge,growth,preview,groupPreview,begin,answer,skill,skillPreview,tick,crystals,deal,makeQ,mix,shields,attacks,loadout};
+  return {cfg,rows,enemies,beasts,intentLabel,mutations,gifts,giftDesc,giftType,sealDesc,norm,stamp,glow,start,limit,frontier,atEdge,choices,expand,work,needsAnswer,mechanismQuestion,mechanismLoss,answerMechanism,cancelMechanism,supply,buffs,updateBadge,growth,preview,groupPreview,begin,answer,skill,planCast,commitCast,skillPreview,tick,crystals,deal,makeQ,mix,shields,attacks,loadout};
 }
 root.createGame=createGame;
 })(typeof window==='undefined'?globalThis:window);
